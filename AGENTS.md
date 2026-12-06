@@ -158,6 +158,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - Minimal comments, only for non-obvious "why".
 - Communication: Russian, concise. Commits: laconic lowercase short subject, body for semantic changes; never mix CI fixes with business changes; no agent attribution or trailers in commit messages.
+- Branches named after the bd task: `user/<username>/<task-id>` (e.g. `user/nvmaslenko/oc5.3`, `user/nvmaslenko/p21`).
 
 ## Security
 

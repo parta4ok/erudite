@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	toolkitport "github.com/parta4ok/kvs/toolkit/pkg/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -133,11 +134,11 @@ func (p *Port) requireRights(required []string) func(http.Handler) http.Handler 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			allowed, err := p.accessor.HasPermission(r.Context(), required)
 			if err != nil {
-				http.Error(w, "internal error", http.StatusInternalServerError)
+				httpx.WriteError(w, http.StatusInternalServerError, "internal error")
 				return
 			}
 			if !allowed {
-				http.Error(w, "forbidden", http.StatusForbidden)
+				httpx.WriteError(w, http.StatusForbidden, "forbidden")
 				return
 			}
 			next.ServeHTTP(w, r)

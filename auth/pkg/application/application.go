@@ -9,6 +9,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/adapter/config"
 	"github.com/parta4ok/kvs/auth/internal/adapter/generator/google"
 	"github.com/parta4ok/kvs/auth/internal/adapter/hasher/bcryption"
+	"github.com/parta4ok/kvs/auth/internal/adapter/introspector"
 	jwtprovider "github.com/parta4ok/kvs/auth/internal/adapter/jwt_provider"
 	natsbroker "github.com/parta4ok/kvs/auth/internal/adapter/message_broker/nats"
 	"github.com/parta4ok/kvs/auth/internal/adapter/storage/postgres"
@@ -18,9 +19,9 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/port"
 	grpcprivate "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
 	"github.com/parta4ok/kvs/auth/internal/port/http/public"
-	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
+	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	grpcport "github.com/parta4ok/kvs/toolkit/pkg/port/grpc"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 
@@ -48,13 +49,12 @@ func (app *App) Start() {
 	provider := app.initJWTProvider()
 	hasher := app.initHasher()
 	generator := app.initGenerator()
-	acc := app.initAccessor()
 	messageBroker := app.initBroker()
 
 	commandFactory := app.initCommandFactory(storage, provider, hasher, generator, messageBroker)
 
 	privatePort := app.initPrivateGRPCPort(commandFactory)
-	publicPort := app.initPublicHTTPPort(commandFactory, acc)
+	publicPort := app.initPublicHTTPPort(commandFactory)
 
 	baseApp := baseApplication.NewBuilder(app.cfg).
 		WithLogger().
@@ -78,18 +78,6 @@ func (app *App) initBroker() common.MessageBroker {
 	}
 
 	return broker
-}
-
-func (app *App) initAccessor() public.Accessor {
-	slog.Info("initAccessor started")
-
-	a, err := accessor.NewRightAccessor()
-	if err != nil {
-		err := errors.Wrap(err, "new right accessor failure")
-		app.panic(err)
-	}
-
-	return a
 }
 
 func (app *App) initStorage() common.Storage {
@@ -174,8 +162,7 @@ func (app *App) initJWTProvider() common.JWTProvider {
 	return provider
 }
 
-func (app *App) initPublicHTTPPort(factory port.CommandFactory,
-	acc public.Accessor) *httpport.Port {
+func (app *App) initPublicHTTPPort(factory port.CommandFactory) *httpport.Port {
 	slog.Info("init public http port started")
 
 	addr := app.cfg.GetPublicPort()
@@ -183,16 +170,23 @@ func (app *App) initPublicHTTPPort(factory port.CommandFactory,
 
 	server, err := public.New(
 		public.WithFactory(factory),
-		public.WithAccessor(acc),
 	)
 	if err != nil {
 		err := errors.Wrap(err, "new public server init failure")
 		app.panic(err)
 	}
 
+	localIntrospector, err := introspector.NewCommandIntrospector(factory)
+	if err != nil {
+		err := errors.Wrap(err, "new command introspector failure")
+		app.panic(err)
+	}
+
 	httpPort, err := httpport.NewPort(
 		httpport.Config{Addr: addr, Timeout: timeout},
 		httpport.WithType(public.PortType),
+		httpport.WithMiddleware(middleware.NewIntrospectMiddleware(localIntrospector,
+			middleware.WithSkipPaths("/auth/v1/signin", "/auth/v1/dynamic-registration"))),
 		httpport.WithRoutes(server.Routes()...),
 	)
 	if err != nil {

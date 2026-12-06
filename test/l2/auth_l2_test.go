@@ -79,3 +79,58 @@ func TestDynamicRegistration_Failure_AlreadyExists(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, resp.StatusCode)
 }
+
+func TestAuthEndpoints_TokenSemantics(t *testing.T) {
+	t.Parallel()
+
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	tests := []struct {
+		name       string
+		path       string
+		authHeader string
+		wantStatus int
+	}{
+		{
+			name:       "invalid token on protected endpoint",
+			path:       "/users",
+			authHeader: "Bearer invalid-token",
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name:       "missing token on protected endpoint",
+			path:       "/users",
+			wantStatus: http.StatusUnauthorized,
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(it *testing.T) {
+			it.Parallel()
+
+			req, err := http.NewRequest(http.MethodGet, authBaseURL+tc.path, nil)
+			require.NoError(it, err)
+			if tc.authHeader != "" {
+				req.Header.Add("Authorization", tc.authHeader)
+			}
+
+			resp, err := client.Do(req)
+			require.NoError(it, err)
+			defer func() {
+				require.NoError(it, resp.Body.Close())
+			}()
+
+			require.Equal(it, tc.wantStatus, resp.StatusCode)
+			require.Equal(it, "application/json", resp.Header.Get("Content-Type"))
+
+			var body struct {
+				StatusCode int    `json:"status_code"`
+				ErrMsg     string `json:"err_msg"`
+			}
+			require.NoError(it, json.NewDecoder(resp.Body).Decode(&body))
+			require.Equal(it, tc.wantStatus, body.StatusCode)
+			require.NotEmpty(it, body.ErrMsg)
+		})
+	}
+}

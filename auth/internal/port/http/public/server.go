@@ -1,17 +1,15 @@
 package public
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/parta4ok/kvs/auth/internal/port"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
-	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
+	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -36,8 +34,7 @@ const (
 )
 
 type Server struct {
-	factory  port.CommandFactory
-	accessor Accessor
+	factory port.CommandFactory
 }
 
 type ServerOption func(*Server)
@@ -45,12 +42,6 @@ type ServerOption func(*Server)
 func WithFactory(factory port.CommandFactory) ServerOption {
 	return func(s *Server) {
 		s.factory = factory
-	}
-}
-
-func WithAccessor(accessor Accessor) ServerOption {
-	return func(s *Server) {
-		s.accessor = accessor
 	}
 }
 
@@ -71,52 +62,45 @@ func New(opts ...ServerOption) (*Server, error) {
 		return nil, err
 	}
 
-	if serv.accessor == nil {
-		err := errors.Wrap(entities.ErrInternal, "accessor not set")
-		slog.Error("accessor not set", "error", err.Error())
-		return nil, err
-	}
-
 	return serv, nil
 }
 
 func (s *Server) Routes() []httpport.Route {
 	return []httpport.Route{
 		{
-			Method:  http.MethodPost,
-			Pattern: basePath + signinPath, Handler: s.Signin,
+			Method: http.MethodPost, Pattern: basePath + signinPath, Handler: s.Signin,
 		},
 		{
-			Method:  http.MethodPut,
-			Pattern: basePath + addUserPath, Handler: s.AddUser,
+			Method: http.MethodPut, Pattern: basePath + addUserPath, Handler: s.AddUser,
+			Rights: []string{right_admin},
 		},
 		{
-			Method:  http.MethodPut,
-			Pattern: basePath + addGroupPath, Handler: s.AddGroup,
+			Method: http.MethodPut, Pattern: basePath + addGroupPath, Handler: s.AddGroup,
+			Rights: []string{right_admin},
 		},
 		{
-			Method:  http.MethodDelete,
-			Pattern: basePath + deleteUserPath + "/{user_id}", Handler: s.DeleteUser,
+			Method: http.MethodDelete, Pattern: basePath + deleteUserPath + "/{user_id}",
+			Handler: s.DeleteUser, Rights: []string{right_admin},
 		},
 		{
-			Method:  http.MethodPatch,
-			Pattern: basePath + updateUserPath + "/{user_id}", Handler: s.UpdateUser,
+			Method: http.MethodPatch, Pattern: basePath + updateUserPath + "/{user_id}",
+			Handler: s.UpdateUser, Rights: []string{right_admin},
 		},
 		{
-			Method:  http.MethodGet,
-			Pattern: basePath + "/{user_id}" + getMentorGroupsPath, Handler: s.GetMentorGroups,
+			Method: http.MethodGet, Pattern: basePath + "/{user_id}" + getMentorGroupsPath,
+			Handler: s.GetMentorGroups, Rights: []string{right_mentor},
 		},
 		{
-			Method:  http.MethodPost,
-			Pattern: basePath + dynamicregistrationPath, Handler: s.DynamicRegistration,
+			Method: http.MethodPost, Pattern: basePath + dynamicregistrationPath,
+			Handler: s.DynamicRegistration,
 		},
 		{
-			Method:  http.MethodGet,
-			Pattern: basePath + listUsersPath, Handler: s.GetAllUsers,
+			Method: http.MethodGet, Pattern: basePath + listUsersPath, Handler: s.GetAllUsers,
+			Rights: []string{right_admin},
 		},
 		{
-			Method:  http.MethodGet,
-			Pattern: basePath + listGroupsPath, Handler: s.GetAllGroups,
+			Method: http.MethodGet, Pattern: basePath + listGroupsPath, Handler: s.GetAllGroups,
+			Rights: []string{right_admin},
 		},
 	}
 }
@@ -224,14 +208,6 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
 	var requestDTO dto.AddUserDTO
 	if err := json.NewDecoder(req.Body).Decode(&requestDTO); err != nil {
 		err := errors.Wrapf(entities.ErrInvalidParam,
@@ -323,14 +299,6 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
 	userID := chi.URLParam(req, "user_id")
 
 	if userID == "" {
@@ -387,14 +355,6 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 	defer cancel()
 
 	resp.Header().Set("Content-Type", "application/json")
-
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
 
 	userID := chi.URLParam(req, "user_id")
 
@@ -491,14 +451,6 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
 	var requestDTO dto.AddGroupRequestDTO
 	if err := json.NewDecoder(req.Body).Decode(&requestDTO); err != nil {
 		err := errors.Wrapf(entities.ErrInvalidParam,
@@ -575,14 +527,6 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 	defer cancel()
 
 	resp.Header().Set("Content-Type", "application/json")
-
-	if err := s.getValidatedAuthContext(resp, req, []string{right_mentor}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
 
 	userID := chi.URLParam(req, "user_id")
 
@@ -676,14 +620,6 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
 	res, err := s.factory.NewGetAllUsersCommand().Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "get all users command exec failure")
@@ -757,14 +693,6 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	if err := s.getValidatedAuthContext(resp, req, []string{right_admin}); err != nil {
-		err := errors.Wrap(err, "getValidatedAuthContext")
-		slog.Error("getValidatedAuthContext", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
 	res, err := s.factory.NewGetAllGroupsCommand().Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "get all groups command exec failure")
@@ -834,6 +762,8 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, entities.ErrInvalidParam):
 		errDTO.StatusCode = http.StatusBadRequest
+	case errors.Is(err, middleware.ErrUnauthorized):
+		errDTO.StatusCode = http.StatusUnauthorized
 	case errors.Is(err, entities.ErrForbidden):
 		errDTO.StatusCode = http.StatusForbidden
 	case errors.Is(err, entities.ErrNotFound):
@@ -852,75 +782,6 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 
 	resp.WriteHeader(errDTO.StatusCode)
 	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
-}
-
-func (s *Server) checkUserRights(ctx context.Context, requiredRights []string) error {
-	hasEnoughRights, err := s.accessor.HasPermission(ctx, requiredRights)
-	if err != nil {
-		return err
-	}
-
-	if !hasEnoughRights {
-		err := errors.Wrap(entities.ErrForbidden, "user has not enough rights")
-		return err
-	}
-
-	return nil
-}
-
-func (s *Server) getValidatedAuthContext(resp http.ResponseWriter, req *http.Request,
-	rights []string) error {
-	authHeader := req.Header.Get("Authorization")
-	if authHeader == "" {
-		err := errors.Wrap(entities.ErrForbidden, "authoriztion header not set")
-		slog.Error("authoriztion header not set", "error", err.Error())
-		return err
-	}
-
-	const prefix = "Bearer "
-	authorizationData := strings.Split(authHeader, prefix)
-	if len(authorizationData) != 2 {
-		err := errors.Wrap(entities.ErrForbidden, "authoriztion header invalid")
-		slog.Error("authoriztion header invalid", "error", err.Error())
-		return err
-	}
-
-	jwt := authorizationData[1]
-	introspectResult, err := s.factory.NewIntrospectedCommand(jwt).Exec(req.Context())
-	if err != nil {
-		err := errors.Wrap(err, "inrospection failure")
-		slog.Error("inrospection failure", "error", err.Error())
-		return err
-	}
-
-	if !introspectResult.Success {
-		err := errors.Wrap(entities.ErrForbidden, "operation forbidden")
-		slog.Error("operation forbidden", "error", err.Error())
-		return err
-	}
-
-	claims, ok := introspectResult.Payload.(*entities.UserClaims)
-	if !ok {
-		err := errors.Wrap(entities.ErrForbidden, "assertion of user claims failure")
-		slog.Error("assertion of user claims failure", "error", err.Error())
-		return err
-	}
-
-	ctx := context.WithValue(req.Context(), accessor.UserClaims, &accessor.Claims{
-		Username: claims.Username,
-		Issuer:   claims.Issuer,
-		Subject:  claims.Subject,
-		Audience: claims.Audience,
-		Rights:   claims.Rights,
-	})
-
-	if err := s.checkUserRights(ctx, rights); err != nil {
-		slog.Error("checkUserRights failure", "error", err.Error())
-		s.errProcessing(resp, err)
-		return err
-	}
-
-	return nil
 }
 
 // DynamicRegistration initiates dynamic registration by sending a 4-digit code

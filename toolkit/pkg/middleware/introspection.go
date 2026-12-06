@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	"github.com/pkg/errors"
 )
 
@@ -16,12 +17,38 @@ type Introspector interface {
 	Introspect(ctx context.Context, token string) (*accessor.Claims, error)
 }
 
-func NewIntrospectMiddleware(introspector Introspector) func(http.Handler) http.Handler {
+type Option func(*config)
+
+type config struct {
+	skipPaths map[string]struct{}
+}
+
+func WithSkipPaths(paths ...string) Option {
+	return func(c *config) {
+		for _, path := range paths {
+			c.skipPaths[path] = struct{}{}
+		}
+	}
+}
+
+func NewIntrospectMiddleware(introspector Introspector,
+	opts ...Option,
+) func(http.Handler) http.Handler {
+	cfg := &config{skipPaths: make(map[string]struct{})}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+			if _, skip := cfg.skipPaths[req.URL.Path]; skip {
+				next.ServeHTTP(resp, req)
+				return
+			}
+
 			token, ok := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
 			if !ok || token == "" {
-				http.Error(resp, "authorization header invalid", http.StatusUnauthorized)
+				httpx.WriteError(resp, http.StatusUnauthorized, "authorization header invalid")
 				return
 			}
 
@@ -31,10 +58,10 @@ func NewIntrospectMiddleware(introspector Introspector) func(http.Handler) http.
 				slog.Error("introspection failure", "error", err.Error())
 
 				if errors.Is(err, ErrUnauthorized) {
-					http.Error(resp, err.Error(), http.StatusUnauthorized)
+					httpx.WriteError(resp, http.StatusUnauthorized, "unauthorized")
 					return
 				}
-				http.Error(resp, err.Error(), http.StatusInternalServerError)
+				httpx.WriteError(resp, http.StatusInternalServerError, "internal error")
 				return
 			}
 

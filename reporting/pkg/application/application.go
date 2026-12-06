@@ -16,7 +16,6 @@ import (
 	"github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/reporting/internal/port/http/public"
 	natsconsumer "github.com/parta4ok/kvs/reporting/internal/port/nats"
-	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
@@ -52,11 +51,10 @@ func (app *App) Start() {
 	authClient := app.initAuthClient()
 	questionClient := app.initQuestionClient()
 	repr := app.initRepresenter()
-	acc := app.initAccessor()
 
 	service := app.initReportingService(broker, authClient, questionClient, repr)
 
-	publicPort := app.initPublicPort(service, authClient, acc)
+	publicPort := app.initPublicPort(service, authClient)
 	consumerPort := app.initConsumerPort(service)
 
 	baseApp := baseApplication.NewBuilder(app.cfg).
@@ -71,22 +69,9 @@ func (app *App) Start() {
 	}
 }
 
-func (app *App) initAccessor() public.Accessor {
-	slog.Info("initAccessor started")
-
-	a, err := accessor.NewRightAccessor()
-	if err != nil {
-		err := errors.Wrap(err, "new right accessor failure")
-		app.panic(err)
-	}
-
-	return a
-}
-
 func (app *App) initPublicPort(
 	service port.Service,
 	introspector middleware.Introspector,
-	acc public.Accessor,
 ) *httpport.Port {
 	slog.Info("init public port started")
 
@@ -95,7 +80,6 @@ func (app *App) initPublicPort(
 
 	server, err := public.New(
 		public.WithService(service),
-		public.WithAccessor(acc),
 	)
 	if err != nil {
 		err := errors.Wrap(err, "new public server init failure")

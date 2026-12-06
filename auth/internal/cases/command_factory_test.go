@@ -106,7 +106,7 @@ func TestNewCommandFactory(t *testing.T) {
 	}
 }
 
-func TestCommandFactory_NewIntrospectedCommand(t *testing.T) {
+func TestCommandFactory_NewIntrospectCommand(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -121,7 +121,7 @@ func TestCommandFactory_NewIntrospectedCommand(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, factory)
 
-	cmd := factory.NewIntrospectedCommand("jwt-token")
+	cmd := factory.NewIntrospectCommand("jwt-token")
 	require.NotNil(t, cmd)
 }
 

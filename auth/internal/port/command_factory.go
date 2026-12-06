@@ -6,7 +6,7 @@ import (
 
 //go:generate mockgen -source=command_factory.go -destination=./testdata/command_factory.go -package=testdata
 type CommandFactory interface {
-	NewIntrospectedCommand(cjwt string) entities.Command
+	NewIntrospectCommand(cjwt string) entities.Command
 	NewSignInCommand(userName string, password string) entities.Command
 	NewAddUserCommand(user *entities.User) entities.Command
 	NewDeleteUserCommand(userID string) entities.Command

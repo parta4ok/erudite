@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi"
+	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	toolkitport "github.com/parta4ok/kvs/toolkit/pkg/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -19,6 +20,7 @@ type Route struct {
 	Method  string
 	Pattern string
 	Handler http.HandlerFunc
+	Rights  []string
 }
 
 type Config struct {
@@ -34,8 +36,9 @@ type Port struct {
 	routes      []Route
 	middlewares []func(http.Handler) http.Handler
 
-	router *chi.Mux
-	server *http.Server
+	router   *chi.Mux
+	server   *http.Server
+	accessor *accessor.RightAccessor
 }
 
 type Option func(*Port)
@@ -61,6 +64,7 @@ func NewPort(cfg Config, opts ...Option) (*Port, error) {
 		cfg:      cfg,
 		portType: "http",
 	}
+	p.accessor = &accessor.RightAccessor{}
 
 	for _, opt := range opts {
 		opt(p)
@@ -76,7 +80,11 @@ func (p *Port) Start(_ context.Context) error {
 	p.router.Use(p.timeoutMiddleware)
 
 	for _, r := range p.routes {
-		p.router.MethodFunc(r.Method, r.Pattern, r.Handler)
+		handler := http.Handler(r.Handler)
+		if len(r.Rights) > 0 {
+			handler = p.requireRights(r.Rights)(handler)
+		}
+		p.router.Method(r.Method, r.Pattern, handler)
 	}
 
 	p.server = &http.Server{
@@ -118,4 +126,21 @@ func (p *Port) timeoutMiddleware(next http.Handler) http.Handler {
 		defer cancel()
 		next.ServeHTTP(resp, req.WithContext(ctx))
 	})
+}
+
+func (p *Port) requireRights(required []string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			allowed, err := p.accessor.HasPermission(r.Context(), required)
+			if err != nil {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			if !allowed {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

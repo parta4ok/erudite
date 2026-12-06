@@ -13,17 +13,17 @@ tasks:
     postgres:up:
         desc: Run Postgres service
         cmds:
-            - docker-compose up -d postgres
+            - docker compose up -d postgres
 
     postgres:restart:
         desc: Restart Postgres service
         cmds:
-            - docker-compose restart postgres
+            - docker compose restart postgres
 
     postgres:stop:
         desc: Stop Postgres service
         cmds:
-            - docker-compose stop postgres
+            - docker compose stop postgres
 
     postgres:migrate:up:
         desc: Apply all up migrations to Postgres
@@ -64,20 +64,20 @@ tasks:
     nats:up:
         desc: Run NATS service
         cmds:
-            - docker-compose up -d nats
+            - docker compose up -d nats
     nats:restart:
         desc: Restart NATS service
         cmds:
-            - docker-compose restart nats
+            - docker compose restart nats
     nats:stop:
         desc: Stop NATS service
         cmds:
-            - docker-compose stop nats
+            - docker compose stop nats
 
     nats:migrate:up:
         desc: Apply all up migrations to NATS
         cmds:
-            - docker-compose up -d nats-migrations
+            - docker compose up -d nats-migrations
 
     services:build:
         desc: Build all service images
@@ -86,46 +86,46 @@ tasks:
             - docker build --target auth -t auth-service .
             - docker build --target notificationhub -t notificationhub-service .
             - docker build --target reporting -t reporting-service .
-            - docker-compose build nats-migrations
+            - docker compose build nats-migrations
 
     services:run:
         desc: Build & run all services
         cmds:
-            - docker-compose --profile services down -v
+            - docker compose --profile services down -v
             - task: services:build
-            - docker-compose --profile services up -d
+            - docker compose --profile services up -d
             - task: postgres:migrate:up
 
     services:down:
         desc: Stop and remove all services containers with volumes
         cmds:
-            - docker-compose --profile services down -v
+            - docker compose --profile services down -v
 
     services:restart:
         desc: Restart services without images rebuilding
         cmds:
-            - docker-compose --profile services down -v
-            - docker-compose --profile services up -d
+            - docker compose --profile services down -v
+            - docker compose --profile services up -d
             - task: postgres:migrate:up
 
     l1_test:
         desc: Run L1 test with container infrastructure
         cmds:
-            - docker-compose --profile l1 down -v
-            - docker-compose --profile l1 up -d
+            - docker compose --profile l1 down -v
+            - docker compose --profile l1 up -d
             - task: postgres:migrate:up
             - export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L1 ./...
-            - docker-compose --profile l1 down -v
+            - docker compose --profile l1 down -v
 
     l2_test:
         desc: Run L2 integration tests with service and container infrastructure
         cmds:
-            - docker-compose --profile l2 down -v
+            - docker compose --profile l2 down -v
             - task: services:build
-            - docker-compose --profile l2 up -d
+            - docker compose --profile l2 up -d
             - task: postgres:migrate:up
             - export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
-            - docker-compose --profile l2 down -v
+            - docker compose --profile l2 down -v
 
     concurrent_test:
         desc: Run concurrent test with -race flag

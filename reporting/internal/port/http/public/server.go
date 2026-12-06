@@ -1,7 +1,6 @@
 package public
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -11,7 +10,6 @@ import (
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/reporting/pkg/dto"
-	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
@@ -28,8 +26,7 @@ const (
 )
 
 type Server struct {
-	service  port.Service
-	accessor Accessor
+	service port.Service
 }
 
 type ServerOption func(*Server)
@@ -37,12 +34,6 @@ type ServerOption func(*Server)
 func WithService(srv port.Service) ServerOption {
 	return func(s *Server) {
 		s.service = srv
-	}
-}
-
-func WithAccessor(accessor Accessor) ServerOption {
-	return func(s *Server) {
-		s.accessor = accessor
 	}
 }
 
@@ -63,12 +54,6 @@ func New(opts ...ServerOption) (*Server, error) {
 		return nil, err
 	}
 
-	if serv.accessor == nil {
-		err := errors.Wrap(entities.ErrInternal, "accessor not set")
-		slog.Error("accessor not set", "error", err.Error())
-		return nil, err
-	}
-
 	return serv, nil
 }
 
@@ -78,6 +63,7 @@ func (s *Server) Routes() []httpport.Route {
 			Method:  http.MethodGet,
 			Pattern: fmt.Sprintf("%s/{mentor_id}%s", basePath, passedTopics),
 			Handler: s.GetPassedTopics,
+			Rights:  []string{rightGetReport},
 		},
 	}
 }
@@ -102,13 +88,6 @@ func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 
 	slog.Info("GetPassedTopics started")
 	resp.Header().Set("Content-Type", "application/json")
-
-	if err := s.checkUserRights(ctx, []string{rightGetReport}); err != nil {
-		slog.Error("checkUserRights failure", "error", err.Error())
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
 
 	mentorID := chi.URLParam(req, "mentor_id")
 
@@ -140,8 +119,6 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, entities.ErrInvalidParam):
 		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, entities.ErrForbidden) || errors.Is(err, accessor.ErrAssertion):
-		errDTO.StatusCode = http.StatusForbidden
 	case errors.Is(err, entities.ErrNotFound):
 		errDTO.StatusCode = http.StatusNotFound
 	case errors.Is(err, middleware.ErrUnauthorized):
@@ -158,18 +135,4 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 
 	resp.WriteHeader(errDTO.StatusCode)
 	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
-}
-
-func (s *Server) checkUserRights(ctx context.Context, requiredRights []string) error {
-	hasEnoughRights, err := s.accessor.HasPermission(ctx, requiredRights)
-	if err != nil {
-		return err
-	}
-
-	if !hasEnoughRights {
-		err := errors.Wrap(entities.ErrForbidden, "user has not enough rights")
-		return err
-	}
-
-	return nil
 }

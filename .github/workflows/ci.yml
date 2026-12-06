@@ -106,8 +106,8 @@ jobs:
 
             - name: Run L2 tests
               run: |
-                  docker-compose --profile l2 down -v
-                  docker-compose --profile l2 up -d
+                  docker compose --profile l2 down -v
+                  docker compose --profile l2 up -d
                   task postgres:migrate:up
                   export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
-                  docker-compose --profile l2 down -v
+                  docker compose --profile l2 down -v

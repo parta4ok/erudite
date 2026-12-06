@@ -157,6 +157,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 ## Style
 
 - Minimal comments, only for non-obvious "why".
+- Prefer the simplest solution that satisfies the spec: no speculative abstractions, no premature generalization, no over-engineering. Complexity must be justified by requirements, not by imagined futures.
 - Communication: Russian, concise. Commits: laconic lowercase short subject, body for semantic changes; never mix CI fixes with business changes; no agent attribution or trailers in commit messages.
 - Branches named after the bd task: `user/<username>/<task-id>` (e.g. `user/nvmaslenko/oc5.3`, `user/nvmaslenko/p21`).
 
@@ -170,6 +171,6 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Multi-agent (planned)
 
-- Review agent: validates implementation against the spec AND the pattern decision recorded in `design.md`. Rollout after the current epic.
+- Review agent: validates implementation against the spec AND the pattern decision recorded in `design.md`; flags overcomplicated code and suggests a simpler alternative. Rollout after the current epic.
 
 <!-- END PROJECT AGENT RULES (manually maintained) -->

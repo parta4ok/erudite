@@ -107,3 +107,68 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - If a required sync or push is blocked, stop and report the exact command and error.
 
 <!-- END BEADS INTEGRATION -->
+
+<!-- BEGIN PROJECT AGENT RULES (manually maintained) -->
+
+# Project Agent Rules
+
+## Roles
+
+- Agents MAY write code autonomously within the approved spec and tasks.
+- Confirm the task formulation with the user only when it is ambiguous.
+- Navigation, review and diagnostics are always available to the user on request.
+
+## Workflow: spec-driven
+
+- Any behavior or contract change starts with an OpenSpec change (proposal → specs → design → tasks). Pure bugfixes with a reproduction may go without a change.
+- OpenSpec owns WHAT (contracts, scenarios); beads (`bd`) owns execution (tasks, statuses, dependencies). Link them: bd task `external-ref: openspec:<change-id>`.
+- Planning boundary: `propose` creates artifacts only; implementation is a separate step (`apply`); archive the change after merge.
+- Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed. Never claim done without running the checks.
+- If a requirement admits interpretations that affect behavior or contract: ask, do not assume.
+- New dependencies (go.mod changes) require user approval with justification.
+- Changes outside the current epic (tooling, agent configuration, unrelated fixes) go through a separate bd task with its own PR. After it merges, actualize the epic working branch (merge or rebase) and continue the epic work.
+
+## CI
+
+- After every push, monitor CI state (`gh run list`, `gh run view`). On failure: read the failed logs promptly, diagnose the root cause, fix or report with a precise diagnosis. Never leave CI red without attention.
+
+## Architecture (hexagonal, as implemented)
+
+- Layers: `entities` → `cases` → `ports` / `adapters`. Ports are request entry points (HTTP/gRPC). Wiring lives in `pkg/application`.
+- Cross-service generalizations go to `toolkit`; do not duplicate between services.
+- Import rules:
+    - `entities`: nothing beyond `github.com/pkg/errors`. Known debt: `uuid` in `auth/internal/entities/dynamic_registration.go` — to be removed in the global refactoring.
+    - `cases`: `entities` + `cases/common` + `toolkit/pkg/tracer` (allowed exception: tracing is cross-cutting).
+    - `ports` / `adapters`: may import `toolkit`.
+- Architecture import rules are enforced by golangci-lint `depguard`; violations fail CI.
+- Errors: sentinel errors in `entities/errors.go`, wrap with `pkg/errors` preserving the chain; no bare `fmt.Errorf` that breaks `errors.Is`.
+
+## Design patterns
+
+- Before implementing, analyze applicability of proven design patterns. Already used in the project: command, factory, options, chain of responsibility, state. Do not limit analysis to this list.
+- Introducing a pattern not yet used in the project requires discussion and user approval. The decision is recorded in the change's `design.md`; the review agent validates the implementation against that recorded decision.
+
+## Testing
+
+- `entities`, `cases`: 100% logic coverage (enforced by discipline for now; CI coverage gate is planned in the global refactoring).
+- `ports`, `adapters`: happy path + main corner cases.
+- Infrastructure adapters: build tag `KVS_TEST_L1`; integration tests: `KVS_TEST_L2`.
+
+## Style
+
+- Minimal comments, only for non-obvious "why".
+- Communication: Russian, concise. Commits: laconic lowercase short subject, body for semantic changes; never mix CI fixes with business changes; no agent attribution or trailers in commit messages.
+
+## Security
+
+- Never read or print `.env` or any secrets; check diffs for secrets before committing.
+
+## Tracker hygiene
+
+- Start work with `bd claim` (+ heartbeat); update status when done. One task = one branch = one PR.
+
+## Multi-agent (planned)
+
+- Review agent: validates implementation against the spec AND the pattern decision recorded in `design.md`. Rollout after the current epic.
+
+<!-- END PROJECT AGENT RULES (manually maintained) -->

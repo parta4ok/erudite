@@ -574,13 +574,11 @@ func createUser(t *testing.T, adminJWT string, userStatus string) (string, strin
 	var rights []string
 	switch userStatus {
 	case "Admin":
-		rights = []string{"admin", "add_user", "delete_user", "view_topic_list", "start_session",
-			"complete_session", "view_completed_sessions", "inifinity_session_start"}
+		rights = []string{"admin", "unlimited_sessions"}
 	case "Mentor":
-		rights = []string{"mentor", "view_topic_list", "start_session", "complete_session",
-			"view_completed_sessions", "inifinity_session_start"}
+		rights = []string{"mentor", "get_report", "unlimited_sessions"}
 	default:
-		rights = []string{"student", "view_topic_list", "start_session", "complete_session"}
+		rights = []string{"student"}
 	}
 
 	bodyDTO := &UserDTO{
@@ -652,7 +650,7 @@ func updateUserToStudentWithCredentials(t *testing.T, adminJWT string, userID st
 	updateDTO := &UserDTO{
 		Username: newLogin,
 		Password: newPassword,
-		Rights:   []string{"student", "view_topic_list", "start_session", "complete_session"},
+		Rights:   []string{"student"},
 	}
 
 	client := &http.Client{Timeout: timeout}
@@ -816,7 +814,7 @@ func createGroup(t *testing.T, adminJWT string, title string, mentorID string) s
 func createStudentWithGroup(t *testing.T, adminJWT string, groupID string) (string, string) {
 	t.Helper()
 
-	rights := []string{"student", "view_topic_list", "start_session", "complete_session"}
+	rights := []string{"student"}
 
 	studentUsername := uuid.NewString()
 	studentPassword := uuid.NewString()
@@ -871,7 +869,7 @@ func createStudentWithGroup(t *testing.T, adminJWT string, groupID string) (stri
 func createMentorWithEmail(t *testing.T, adminJWT string, email string) (string, string) {
 	t.Helper()
 
-	rights := []string{"mentor", "view_topic_list", "start_session", "complete_session", "view_completed_sessions", "inifinity_session_start"}
+	rights := []string{"mentor", "get_report", "unlimited_sessions"}
 
 	mentorUsername := uuid.NewString()
 	mentorPassword := uuid.NewString()
@@ -1026,7 +1024,7 @@ func TestCompleteStudentWorkflowWithTelegramLinkedID(t *testing.T) {
 func createMentorWithTelegram(t *testing.T, adminJWT string, telegramID string) (string, string) {
 	t.Helper()
 
-	rights := []string{"mentor", "view_topic_list", "start_session", "complete_session", "view_completed_sessions", "inifinity_session_start"}
+	rights := []string{"mentor", "get_report", "unlimited_sessions"}
 
 	mentorUsername := uuid.NewString()
 	mentorPassword := uuid.NewString()
@@ -1425,7 +1423,7 @@ func TestStudentCannotCreateSecondSessionAfterCompletingFirst(t *testing.T) {
 func createMentorWithReadableName(t *testing.T, adminJWT string, fullName string) (string, string) {
 	t.Helper()
 
-	rights := []string{"mentor", "view_topic_list", "start_session", "complete_session", "view_completed_sessions", "inifinity_session_start"}
+	rights := []string{"mentor", "get_report", "unlimited_sessions"}
 
 	mentorUsername := "mentor_" + uuid.NewString()[:8]
 	mentorPassword := "password123"
@@ -1475,7 +1473,7 @@ func createMentorWithReadableName(t *testing.T, adminJWT string, fullName string
 func createStudentWithReadableName(t *testing.T, adminJWT string, groupID string, fullName string) (string, string) {
 	t.Helper()
 
-	rights := []string{"student", "view_topic_list", "start_session", "complete_session"}
+	rights := []string{"student"}
 
 	studentUsername := "student_" + uuid.NewString()[:8]
 	studentPassword := "password123"
@@ -1731,11 +1729,7 @@ func createMentorWithReportRights(t *testing.T, adminJWT string, fullName string
 
 	rights := []string{
 		"mentor",
-		"view_topic_list",
-		"start_session",
-		"complete_session",
-		"view_completed_sessions",
-		"inifinity_session_start",
+		"unlimited_sessions",
 		"get_report",
 	}
 

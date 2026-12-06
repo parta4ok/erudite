@@ -87,7 +87,7 @@ OpenAPI/gRPC-спецификации сервисов — в [`./api`](./api).
 - REST (chi) и gRPC — синхронное межсервисное взаимодействие
 - OpenTelemetry + Jaeger — распределённая трассировка
 - golangci-lint 2
-- Docker / docker-compose
+- Docker / docker compose
 - GitHub Actions — CI
 - Task — автоматизация команд разработки
 

@@ -17,7 +17,6 @@ import (
 	"github.com/parta4ok/kvs/question/internal/entities"
 	"github.com/parta4ok/kvs/question/internal/port/http/private"
 	"github.com/parta4ok/kvs/question/internal/port/http/public"
-	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/cron"
@@ -47,14 +46,13 @@ func (app *App) Start() {
 	storageImpl, sessionStorage, eventStorage := app.initStorage()
 	generator := app.initGenerator()
 	authClient := app.initAuthServiceClient()
-	acc := app.initAccessor()
 
 	service := app.initSessionServiceBase(storageImpl, sessionStorage, generator)
 	broker := app.initBroker()
 
 	scheduler := app.initScheduler(eventStorage, broker)
 
-	publicPort := app.initPublicPort(service, authClient, acc)
+	publicPort := app.initPublicPort(service, authClient)
 	privatePort := app.initPrivatePort(service)
 
 	baseApp := baseApplication.NewBuilder(app.cfg).
@@ -108,18 +106,6 @@ func (app *App) initStorage() (cases.Storage, entities.SessionStorage, storage.E
 	}
 
 	return baseStorage, sessionStorage, eventStorage
-}
-
-func (app *App) initAccessor() public.Accessor {
-	slog.Info("initAccessor started")
-
-	a, err := accessor.NewRightAccessor()
-	if err != nil {
-		err := errors.Wrap(err, "new right accessor failure")
-		app.panic(err)
-	}
-
-	return a
 }
 
 func (app *App) initGenerator() entities.IDGenerator {
@@ -179,7 +165,6 @@ func (app *App) initAuthServiceClient() middleware.Introspector {
 func (app *App) initPublicPort(
 	sessionServiceBase cases.SessionService,
 	authClient middleware.Introspector,
-	acc public.Accessor,
 ) *httpport.Port {
 	slog.Info("init public port started")
 
@@ -190,7 +175,6 @@ func (app *App) initPublicPort(
 	server, err := public.New(
 		public.WithCustomDailySessionLimit(dailyLimit),
 		public.WithService(sessionServiceBase),
-		public.WithAccessor(acc),
 	)
 	if err != nil {
 		err := errors.Wrap(err, "new public server init failure")

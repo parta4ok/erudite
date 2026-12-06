@@ -9,6 +9,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/parta4ok/kvs/auth/internal/port"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
+	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
@@ -26,9 +27,6 @@ const (
 	dynamicregistrationPath = "/dynamic-registration"
 	listUsersPath           = "/users"
 	listGroupsPath          = "/groups"
-
-	right_admin  = "admin"
-	right_mentor = "mentor"
 
 	PortType = "http_public_auth"
 )
@@ -72,23 +70,23 @@ func (s *Server) Routes() []httpport.Route {
 		},
 		{
 			Method: http.MethodPut, Pattern: basePath + addUserPath, Handler: s.AddUser,
-			Rights: []string{right_admin},
+			Rights: []string{accessor.RoleAdmin},
 		},
 		{
 			Method: http.MethodPut, Pattern: basePath + addGroupPath, Handler: s.AddGroup,
-			Rights: []string{right_admin},
+			Rights: []string{accessor.RoleAdmin},
 		},
 		{
 			Method: http.MethodDelete, Pattern: basePath + deleteUserPath + "/{user_id}",
-			Handler: s.DeleteUser, Rights: []string{right_admin},
+			Handler: s.DeleteUser, Rights: []string{accessor.RoleAdmin},
 		},
 		{
 			Method: http.MethodPatch, Pattern: basePath + updateUserPath + "/{user_id}",
-			Handler: s.UpdateUser, Rights: []string{right_admin},
+			Handler: s.UpdateUser, Rights: []string{accessor.RoleAdmin},
 		},
 		{
 			Method: http.MethodGet, Pattern: basePath + "/{user_id}" + getMentorGroupsPath,
-			Handler: s.GetMentorGroups, Rights: []string{right_mentor},
+			Handler: s.GetMentorGroups, Rights: []string{accessor.RoleMentor},
 		},
 		{
 			Method: http.MethodPost, Pattern: basePath + dynamicregistrationPath,
@@ -96,11 +94,11 @@ func (s *Server) Routes() []httpport.Route {
 		},
 		{
 			Method: http.MethodGet, Pattern: basePath + listUsersPath, Handler: s.GetAllUsers,
-			Rights: []string{right_admin},
+			Rights: []string{accessor.RoleAdmin},
 		},
 		{
 			Method: http.MethodGet, Pattern: basePath + listGroupsPath, Handler: s.GetAllGroups,
-			Rights: []string{right_admin},
+			Rights: []string{accessor.RoleAdmin},
 		},
 	}
 }

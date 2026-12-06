@@ -1,10 +1,10 @@
 package public
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi"
 	"github.com/parta4ok/kvs/question/internal/entities"
@@ -25,18 +25,12 @@ const (
 	completeSessionPath      = "/complete_session"
 	allCompletedSessionsPath = "/completed_sessions"
 
-	rightViewTopicList         = "view_topic_list"
-	rightStartSession          = "start_session"
-	rightInfinitySessionsStart = "inifinity_session_start"
-	rightCompleteSession       = "complete_session"
-	rightViewCompletedSessions = "view_completed_sessions"
-
 	defaultDailySessionLimit = 1
+	unlimitedSessionLimit    = 999_999
 )
 
 type Server struct {
 	service      Service
-	accessor     Accessor
 	sessionLimit int
 }
 
@@ -45,12 +39,6 @@ type ServerOption func(*Server)
 func WithService(srv Service) ServerOption {
 	return func(s *Server) {
 		s.service = srv
-	}
-}
-
-func WithAccessor(accessor Accessor) ServerOption {
-	return func(s *Server) {
-		s.accessor = accessor
 	}
 }
 
@@ -77,12 +65,6 @@ func New(opts ...ServerOption) (*Server, error) {
 		return nil, err
 	}
 
-	if serv.accessor == nil {
-		err := errors.Wrap(entities.ErrInternal, "accessor not set")
-		slog.Error("accessor not set", "error", err.Error())
-		return nil, err
-	}
-
 	if serv.sessionLimit == 0 {
 		serv.sessionLimit = defaultDailySessionLimit
 	}
@@ -96,25 +78,21 @@ func (s *Server) Routes() []httpport.Route {
 			Method:  http.MethodGet,
 			Pattern: basePath + topicsPath,
 			Handler: s.GetTopics,
-			Rights:  []string{rightViewTopicList},
 		},
 		{
 			Method:  http.MethodGet,
 			Pattern: basePath + "/{user_id}" + allCompletedSessionsPath,
 			Handler: s.GetAllCompletedUserSessions,
-			Rights:  []string{rightViewCompletedSessions},
 		},
 		{
 			Method:  http.MethodPost,
 			Pattern: basePath + "/{user_id}" + startSessionPath,
 			Handler: s.StartSession,
-			Rights:  []string{rightStartSession},
 		},
 		{
 			Method:  http.MethodPost,
 			Pattern: basePath + "/{user_id}/{session_id}" + completeSessionPath,
 			Handler: s.CompleteSession,
-			Rights:  []string{rightCompleteSession},
 		},
 	}
 }
@@ -189,9 +167,10 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 	ctx, span, cancel := tracer.Start(req.Context(), "StartSessionHandlerSpan")
 	defer cancel()
 
-	var limit = s.sessionLimit
-	if err := s.checkUserRights(req.Context(), []string{rightInfinitySessionsStart}); err == nil {
-		limit = 999_999
+	limit := s.sessionLimit
+	if claims, ok := req.Context().Value(accessor.UserClaims).(*accessor.Claims); ok &&
+		slices.Contains(claims.Rights, accessor.RightUnlimitedSessions) {
+		limit = unlimitedSessionLimit
 	}
 
 	resp.Header().Set("Content-Type", "application/json")
@@ -461,20 +440,6 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 
 	resp.WriteHeader(errDTO.StatusCode)
 	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
-}
-
-func (s *Server) checkUserRights(ctx context.Context, requiredRights []string) error {
-	hasEnoughRights, err := s.accessor.HasPermission(ctx, requiredRights)
-	if err != nil {
-		return err
-	}
-
-	if !hasEnoughRights {
-		err := errors.Wrap(entities.ErrForbidden, "user has not enough rights")
-		return err
-	}
-
-	return nil
 }
 
 func (s *Server) extractDataFromCompleteSession(session entities.Session) (

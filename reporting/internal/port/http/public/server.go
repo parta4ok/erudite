@@ -10,6 +10,7 @@ import (
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/reporting/pkg/dto"
+	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
@@ -21,8 +22,6 @@ const (
 
 	basePath     = "/reporting/v1"
 	passedTopics = "/passed-topics"
-
-	rightGetReport = "get_report"
 )
 
 type Server struct {
@@ -63,7 +62,7 @@ func (s *Server) Routes() []httpport.Route {
 			Method:  http.MethodGet,
 			Pattern: fmt.Sprintf("%s/{mentor_id}%s", basePath, passedTopics),
 			Handler: s.GetPassedTopics,
-			Rights:  []string{rightGetReport},
+			Rights:  []string{accessor.RightGetReport},
 		},
 	}
 }

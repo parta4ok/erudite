@@ -81,17 +81,17 @@ func (s *Server) Routes() []httpport.Route {
 		},
 		{
 			Method:  http.MethodGet,
-			Pattern: basePath + "/{user_id}" + allCompletedSessionsPath,
+			Pattern: basePath + allCompletedSessionsPath,
 			Handler: s.GetAllCompletedUserSessions,
 		},
 		{
 			Method:  http.MethodPost,
-			Pattern: basePath + "/{user_id}" + startSessionPath,
+			Pattern: basePath + startSessionPath,
 			Handler: s.StartSession,
 		},
 		{
 			Method:  http.MethodPost,
-			Pattern: basePath + "/{user_id}/{session_id}" + completeSessionPath,
+			Pattern: basePath + "/{session_id}" + completeSessionPath,
 			Handler: s.CompleteSession,
 		},
 	}
@@ -153,13 +153,12 @@ func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        user_id path int true "User ID"
 // @Param        request body dto.TopicsDTO true "Selected topics"
 // @Success      201 {object} dto.SessionDTO "Successfully created session"
 // @Failure      400 {object} dto.ErrorDTO "Invalid parameters"
 // @Failure      404 {object} dto.ErrorDTO "Topics not found"
 // @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /{user_id}/start_session [post]
+// @Router       /start_session [post]
 //
 //nolint:funlen //ok
 func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
@@ -175,11 +174,10 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	userID := chi.URLParam(req, "user_id")
-
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
-		slog.Error("userID invalid", "error", err.Error())
+	userID, ok := accessor.Subject(req.Context())
+	if !ok {
+		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
+		slog.Error("subject missing in context", "error", err.Error())
 		span.SetError(err)
 		s.errProcessing(resp, err)
 		return
@@ -247,14 +245,13 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        user_id path int true "User ID"
 // @Param        session_id path int true "Session ID"
 // @Param        request body dto.UserAnswersListDTO true "User answers"
 // @Success      200 {object} dto.SessionResultDTO "Successfully completed session"
 // @Failure      400 {object} dto.ErrorDTO "Invalid parameters"
 // @Failure      404 {object} dto.ErrorDTO "Session not found"
 // @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /{user_id}/{session_id}/complete_session [post]
+// @Router       /{session_id}/complete_session [post]
 //
 //nolint:funlen //ok
 func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
@@ -297,7 +294,16 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		userAnswers = append(userAnswers, userAnswer)
 	}
 
-	sessionResult, err := s.service.CompleteSession(ctx, sessionID, userAnswers)
+	requesterID, ok := accessor.Subject(req.Context())
+	if !ok {
+		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
+		slog.Error("subject missing in context", "error", err.Error())
+		span.SetError(err)
+		s.errProcessing(resp, err)
+		return
+	}
+
+	sessionResult, err := s.service.CompleteSession(ctx, sessionID, requesterID, userAnswers)
 	if err != nil {
 		err := errors.Wrap(err, "CompleteSession failure")
 		slog.Error("CompleteSession failure", "error", err.Error())
@@ -340,12 +346,10 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        user_id path string true "User ID"
 // @Success      200 {object} dto.CompletedSessionsResponseListDTO "List of completed sessions"
-// @Failure      400 {object} dto.ErrorDTO "Invalid user_id"
 // @Failure      404 {object} dto.ErrorDTO "No completed sessions found"
 // @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /{user_id}/completed_sessions [get]
+// @Router       /completed_sessions [get]
 //
 // //nolint:funlen //ok
 func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http.Request) {
@@ -356,11 +360,10 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	userID := chi.URLParam(req, "user_id")
-
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
-		slog.Error("userID invalid", "error", err.Error())
+	userID, ok := accessor.Subject(req.Context())
+	if !ok {
+		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
+		slog.Error("subject missing in context", "error", err.Error())
 		span.SetError(err)
 		s.errProcessing(resp, err)
 		return

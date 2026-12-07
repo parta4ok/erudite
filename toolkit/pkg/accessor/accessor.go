@@ -47,3 +47,12 @@ func (accessor *RightAccessor) HasPermission(ctx context.Context, rights []strin
 
 	return true, nil
 }
+
+func Subject(ctx context.Context) (string, bool) {
+	claims, ok := ctx.Value(UserClaims).(*Claims)
+	if !ok || claims.Subject == "" {
+		return "", false
+	}
+
+	return claims.Subject, true
+}

@@ -36,18 +36,18 @@ func (m *MockSessionService) EXPECT() *MockSessionServiceMockRecorder {
 }
 
 // CompleteSession mocks base method.
-func (m *MockSessionService) CompleteSession(ctx context.Context, sessionID string, answers []*entities.UserAnswer) (*entities.SessionResult, error) {
+func (m *MockSessionService) CompleteSession(ctx context.Context, sessionID, requesterID string, answers []*entities.UserAnswer) (*entities.SessionResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CompleteSession", ctx, sessionID, answers)
+	ret := m.ctrl.Call(m, "CompleteSession", ctx, sessionID, requesterID, answers)
 	ret0, _ := ret[0].(*entities.SessionResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // CompleteSession indicates an expected call of CompleteSession.
-func (mr *MockSessionServiceMockRecorder) CompleteSession(ctx, sessionID, answers interface{}) *gomock.Call {
+func (mr *MockSessionServiceMockRecorder) CompleteSession(ctx, sessionID, requesterID, answers interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CompleteSession", reflect.TypeOf((*MockSessionService)(nil).CompleteSession), ctx, sessionID, answers)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CompleteSession", reflect.TypeOf((*MockSessionService)(nil).CompleteSession), ctx, sessionID, requesterID, answers)
 }
 
 // CreateSession mocks base method.

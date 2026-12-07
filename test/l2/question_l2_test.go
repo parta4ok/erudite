@@ -74,7 +74,7 @@ func Test_Topics_Unauthorized(t *testing.T) {
 func TestCreateSession(t *testing.T) {
 	t.Parallel()
 
-	userID := rootUserID
+	_ = rootUserID
 
 	requestBody := map[string]interface{}{
 		"topics": []string{"Базы данных", "Базовые типы в Go"},
@@ -87,7 +87,7 @@ func TestCreateSession(t *testing.T) {
 	require.NotEqual(t, "", token)
 
 	client := &http.Client{Timeout: timeout}
-	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/%s/start_session", baseURL, userID), bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/start_session", baseURL), bytes.NewBuffer(jsonBody))
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", token))
@@ -121,7 +121,7 @@ func TestCompleteSession(t *testing.T) {
 
 	adminJWT := getJwt(t)
 
-	userID, jwt := createUser(t, adminJWT, "Student")
+	_, jwt := createUser(t, adminJWT, "Student")
 
 	requestBody := map[string]interface{}{
 		"topics": []string{"Базы данных", "Базовые типы в Go"},
@@ -131,7 +131,7 @@ func TestCompleteSession(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	url := fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+	url := fmt.Sprintf("%s/start_session", baseURL)
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -175,7 +175,7 @@ func TestCompleteSession(t *testing.T) {
 
 	jsonBody, err = json.Marshal(completeBody)
 	require.NoError(t, err)
-	url = fmt.Sprintf("%s/%s/%s/complete_session", baseURL, userID, sessionResponse.SessionID)
+	url = fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	req, err = http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -207,7 +207,7 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 	t.Parallel()
 
 	adminJWT := getJwt(t)
-	userID, jwt := createUser(t, adminJWT, "Student")
+	_, jwt := createUser(t, adminJWT, "Student")
 
 	requestBody := map[string]interface{}{
 		"topics": []string{"Базы данных", "Базовые типы в Go"},
@@ -217,7 +217,7 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	url := fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+	url := fmt.Sprintf("%s/start_session", baseURL)
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -261,7 +261,7 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 
 	jsonBody, err = json.Marshal(completeBody)
 	require.NoError(t, err)
-	url = fmt.Sprintf("%s/%s/%s/complete_session", baseURL, userID, sessionResponse.SessionID)
+	url = fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	req, err = http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -295,7 +295,7 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 	jsonBody, err = json.Marshal(requestBody)
 	require.NoError(t, err)
 
-	url = fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+	url = fmt.Sprintf("%s/start_session", baseURL)
 	req, err = http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -325,9 +325,9 @@ func TestErrorCases(t *testing.T) {
 		jsonBody, err := json.Marshal(requestBody)
 		require.NoError(t, err)
 
-		userID, studentJWT := createUser(t, jwt, "Student")
+		_, studentJWT := createUser(t, jwt, "Student")
 
-		url := fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+		url := fmt.Sprintf("%s/start_session", baseURL)
 		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 		require.NoError(t, err)
 		req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentJWT))
@@ -347,8 +347,8 @@ func TestErrorCases(t *testing.T) {
 	t.Run("InvalidRequestFormat", func(t *testing.T) {
 		invalidJSON := `{"topics": "not an array"}`
 
-		userID, studentJWT := createUser(t, jwt, "Student")
-		url := fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+		_, studentJWT := createUser(t, jwt, "Student")
+		url := fmt.Sprintf("%s/start_session", baseURL)
 		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader([]byte(invalidJSON)))
 		require.NoError(t, err)
 		req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentJWT))
@@ -376,10 +376,10 @@ func TestErrorCases(t *testing.T) {
 		}
 		jsonBody, err := json.Marshal(requestBody)
 		require.NoError(t, err)
-		userID, studentJWT := createUser(t, jwt, "Student")
+		_, studentJWT := createUser(t, jwt, "Student")
 		sessionID := fmt.Sprintf("%d", time.Now().UnixMilli())
 
-		url := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, userID, sessionID)
+		url := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionID)
 		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader([]byte(jsonBody)))
 		require.NoError(t, err)
 		req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentJWT))
@@ -694,7 +694,7 @@ func TestCompleteStudentWorkflowWithLinkedID(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	sessionURL := fmt.Sprintf("%s/%s/start_session", baseURL, studentID)
+	sessionURL := fmt.Sprintf("%s/start_session", baseURL)
 	sessionReq, err := http.NewRequest(http.MethodPost, sessionURL, bytes.NewReader(sessionJSON))
 	require.NoError(t, err)
 
@@ -744,7 +744,7 @@ func TestCompleteStudentWorkflowWithLinkedID(t *testing.T) {
 	completeJSON, err := json.Marshal(completeBody)
 	require.NoError(t, err)
 
-	completeURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, studentID, sessionResponse.SessionID)
+	completeURL := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	completeReq, err := http.NewRequest(http.MethodPost, completeURL, bytes.NewReader(completeJSON))
 	require.NoError(t, err)
 
@@ -945,7 +945,7 @@ func TestCompleteStudentWorkflowWithTelegramLinkedID(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	sessionURL := fmt.Sprintf("%s/%s/start_session", baseURL, studentID)
+	sessionURL := fmt.Sprintf("%s/start_session", baseURL)
 	sessionReq, err := http.NewRequest(http.MethodPost, sessionURL, bytes.NewReader(sessionJSON))
 	require.NoError(t, err)
 
@@ -995,7 +995,7 @@ func TestCompleteStudentWorkflowWithTelegramLinkedID(t *testing.T) {
 	completeJSON, err := json.Marshal(completeBody)
 	require.NoError(t, err)
 
-	completeURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, studentID, sessionResponse.SessionID)
+	completeURL := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	completeReq, err := http.NewRequest(http.MethodPost, completeURL, bytes.NewReader(completeJSON))
 	require.NoError(t, err)
 
@@ -1095,7 +1095,7 @@ func TestCompleteSessionWithExpiredTime(t *testing.T) {
 
 	adminJWT := getJwt(t)
 
-	userID, jwt := createUser(t, adminJWT, "Student")
+	_, jwt := createUser(t, adminJWT, "Student")
 
 	requestBody := map[string]interface{}{
 		"topics": []string{"Базы данных"},
@@ -1105,7 +1105,7 @@ func TestCompleteSessionWithExpiredTime(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	url := fmt.Sprintf("%s/%s/start_session", baseURL, userID)
+	url := fmt.Sprintf("%s/start_session", baseURL)
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -1150,7 +1150,7 @@ func TestCompleteSessionWithExpiredTime(t *testing.T) {
 	time.Sleep(11 * time.Second)
 	jsonBody, err = json.Marshal(completeBody)
 	require.NoError(t, err)
-	url = fmt.Sprintf("%s/%s/%s/complete_session", baseURL, userID, sessionResponse.SessionID)
+	url = fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	req, err = http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
 	req.Header.Add("Content-Type", "application/json")
@@ -1198,7 +1198,7 @@ func TestMentorCanCreateMultipleSessionsPerDay(t *testing.T) {
 	sessionJSON, err := json.Marshal(sessionBody)
 	require.NoError(t, err)
 
-	sessionURL := fmt.Sprintf("%s/%s/start_session", baseURL, mentorID)
+	sessionURL := fmt.Sprintf("%s/start_session", baseURL)
 	req, err := http.NewRequest(http.MethodPost, sessionURL, bytes.NewReader(sessionJSON))
 	require.NoError(t, err)
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1244,7 +1244,7 @@ func TestMentorCanCreateMultipleSessionsPerDay(t *testing.T) {
 	completeJSON, err := json.Marshal(completeBody)
 	require.NoError(t, err)
 
-	completeURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, mentorID, sessionResponse.SessionID)
+	completeURL := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	completeReq, err := http.NewRequest(http.MethodPost, completeURL, bytes.NewReader(completeJSON))
 	require.NoError(t, err)
 	completeReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1301,7 +1301,7 @@ func TestMentorCanCreateMultipleSessionsPerDay(t *testing.T) {
 	secondCompleteJSON, err := json.Marshal(secondCompleteBody)
 	require.NoError(t, err)
 
-	secondCompleteURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, mentorID, secondSessionResponse.SessionID)
+	secondCompleteURL := fmt.Sprintf("%s/%s/complete_session", baseURL, secondSessionResponse.SessionID)
 	secondCompleteReq, err := http.NewRequest(http.MethodPost, secondCompleteURL, bytes.NewReader(secondCompleteJSON))
 	require.NoError(t, err)
 	secondCompleteReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1336,7 +1336,7 @@ func TestStudentCannotCreateSecondSessionAfterCompletingFirst(t *testing.T) {
 	sessionJSON, err := json.Marshal(sessionBody)
 	require.NoError(t, err)
 
-	sessionURL := fmt.Sprintf("%s/%s/start_session", baseURL, studentID)
+	sessionURL := fmt.Sprintf("%s/start_session", baseURL)
 	req, err := http.NewRequest(http.MethodPost, sessionURL, bytes.NewReader(sessionJSON))
 	require.NoError(t, err)
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentJWT))
@@ -1382,7 +1382,7 @@ func TestStudentCannotCreateSecondSessionAfterCompletingFirst(t *testing.T) {
 	completeJSON, err := json.Marshal(completeBody)
 	require.NoError(t, err)
 
-	completeURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, studentID, sessionResponse.SessionID)
+	completeURL := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	completeReq, err := http.NewRequest(http.MethodPost, completeURL, bytes.NewReader(completeJSON))
 	require.NoError(t, err)
 	completeReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentJWT))
@@ -1645,7 +1645,7 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: timeout}
-	sessionURL := fmt.Sprintf("%s/%s/start_session", baseURL, studentID)
+	sessionURL := fmt.Sprintf("%s/start_session", baseURL)
 	sessionReq, err := http.NewRequest(http.MethodPost, sessionURL, bytes.NewReader(sessionJSON))
 	require.NoError(t, err)
 
@@ -1693,7 +1693,7 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 	completeJSON, err := json.Marshal(completeBody)
 	require.NoError(t, err)
 
-	completeURL := fmt.Sprintf("%s/%s/%s/complete_session", baseURL, studentID, sessionResponse.SessionID)
+	completeURL := fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID)
 	completeReq, err := http.NewRequest(http.MethodPost, completeURL, bytes.NewReader(completeJSON))
 	require.NoError(t, err)
 
@@ -1708,7 +1708,7 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "http://localhost:8070/reporting/v1/"+mentorID+"/passed-topics", nil)
+	req, err := http.NewRequest(http.MethodGet, "http://localhost:8070/reporting/v1/passed-topics", nil)
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1776,4 +1776,51 @@ func createMentorWithReportRights(t *testing.T, adminJWT string, fullName string
 	mentorJWT := getNewUserJwt(t, mentorUsername, mentorPassword)
 
 	return addUserRespDTO.UserID, mentorJWT
+}
+
+func TestCompleteSession_OwnershipForbidden(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+
+	studentAID, studentAJWT := createUser(t, adminJWT, "Student")
+	studentBID, studentBJWT := createUser(t, adminJWT, "Student")
+	defer deleteUser(t, adminJWT, studentAID)
+	defer deleteUser(t, adminJWT, studentBID)
+
+	client := &http.Client{Timeout: timeout}
+
+	startBody, err := json.Marshal(map[string]interface{}{"topics": []string{"Базы данных"}})
+	require.NoError(t, err)
+
+	startReq, err := http.NewRequest(http.MethodPost, baseURL+"/start_session", bytes.NewReader(startBody))
+	require.NoError(t, err)
+	startReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentAJWT))
+	startReq.Header.Add("Content-Type", "application/json")
+
+	startResp, err := client.Do(startReq)
+	require.NoError(t, err)
+	defer startResp.Body.Close()
+	require.Equal(t, http.StatusCreated, startResp.StatusCode)
+
+	var session struct {
+		SessionID string `json:"session_id"`
+	}
+	require.NoError(t, json.NewDecoder(startResp.Body).Decode(&session))
+	require.NotEmpty(t, session.SessionID)
+
+	completeBody, err := json.Marshal(UserAnswersListDTO{})
+	require.NoError(t, err)
+
+	completeReq, err := http.NewRequest(http.MethodPost,
+		fmt.Sprintf("%s/%s/complete_session", baseURL, session.SessionID), bytes.NewReader(completeBody))
+	require.NoError(t, err)
+	completeReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", studentBJWT))
+	completeReq.Header.Add("Content-Type", "application/json")
+
+	completeResp, err := client.Do(completeReq)
+	require.NoError(t, err)
+	defer completeResp.Body.Close()
+
+	require.Equal(t, http.StatusForbidden, completeResp.StatusCode)
 }

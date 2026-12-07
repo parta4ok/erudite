@@ -175,8 +175,18 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - Start work with `bd claim` (+ heartbeat); update status when done. One task = one branch = one PR.
 
-## Multi-agent (planned)
+## Multi-agent pipeline
 
-- Review agent: validates implementation against the spec AND the pattern decision recorded in `design.md`; flags overcomplicated code and suggests a simpler alternative. Rollout after the current epic.
+Three roles with isolated contexts, each defined in `.agents/roles/<role>.md`:
+
+- **Planner** (`.agents/roles/planner.md`): turns a request into change artifacts (spec, design, tasks); works with the human; never writes implementation code.
+- **Implementer** (`.agents/roles/implementer.md`): implements the change from its artifacts in a fresh context; never merges, never pushes to main, never edits the spec.
+- **Reviewer** (`.agents/roles/reviewer.md`): independent verification of a PR against the spec; receives only the diff + spec + design + AGENTS.md; never reads the implementation history, never edits code. Verdict (APPROVE / REQUEST CHANGES) is posted as a PR comment with a per-scenario table plus three quality zones: style consistency with the surrounding code, architecture boundaries (layer imports — violations block), simplicity (over-complication flagged with a simpler alternative).
+
+Pipeline: plan (with human approval of the spec) → implement → review (fresh reviewer context: Claude Code subagent `.claude/agents/reviewer.md`, or a separate session following the role file) → human PR approval → merge.
+
+Coordination bus is bd: claims, `external-ref: openspec:<change-id>`, statuses. Gates never rely on discipline: spec approval (human), PR approval (human, branch protection), CI (required checks).
+
+Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; tier models by task type (cheap for mechanics, strong for design and review).
 
 <!-- END PROJECT AGENT RULES (manually maintained) -->

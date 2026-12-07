@@ -181,7 +181,7 @@ Three roles with isolated contexts, each defined in `.agents/roles/<role>.md`:
 
 - **Planner** (`.agents/roles/planner.md`): turns a request into change artifacts (spec, design, tasks); works with the human; never writes implementation code.
 - **Implementer** (`.agents/roles/implementer.md`): implements the change from its artifacts in a fresh context; never merges, never pushes to main, never edits the spec.
-- **Reviewer** (`.agents/roles/reviewer.md`): independent verification of a PR against the spec; receives only the diff + spec + design + AGENTS.md; never reads the implementation history, never edits code. Verdict (APPROVE / REQUEST CHANGES) is posted as a PR comment with a per-scenario table.
+- **Reviewer** (`.agents/roles/reviewer.md`): independent verification of a PR against the spec; receives only the diff + spec + design + AGENTS.md; never reads the implementation history, never edits code. Verdict (APPROVE / REQUEST CHANGES) is posted as a PR comment with a per-scenario table plus three quality zones: style consistency with the surrounding code, architecture boundaries (layer imports — violations block), simplicity (over-complication flagged with a simpler alternative).
 
 Pipeline: plan (with human approval of the spec) → implement → review (fresh reviewer context: Claude Code subagent `.claude/agents/reviewer.md`, or a separate session following the role file) → human PR approval → merge.
 

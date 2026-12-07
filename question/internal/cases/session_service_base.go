@@ -137,7 +137,7 @@ func (srv *SessionServiceBase) CreateSession(ctx context.Context, userID string,
 
 func (srv *SessionServiceBase) CompleteSession(
 	ctx context.Context,
-	sessionID string,
+	sessionID, requesterID string,
 	answers []*entities.UserAnswer) (*entities.SessionResult, error) {
 	slog.Info("CompleteSession started")
 	ctx, span, cancel := tracer.Start(ctx, "CompleteSessionSpan")
@@ -148,6 +148,13 @@ func (srv *SessionServiceBase) CompleteSession(
 		slog.Error("GetSessionBySessionID", "error", err.Error())
 		span.SetError(err)
 		return nil, errors.Wrap(err, "GetSessionBySessionID")
+	}
+
+	if session.GetUserID() != requesterID {
+		err := errors.Wrap(entities.ErrForbidden, "session belongs to another user")
+		slog.Error("session belongs to another user", "error", err.Error())
+		span.SetError(err)
+		return nil, err
 	}
 
 	if err := session.SetUserAnswer(answers); err != nil {

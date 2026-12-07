@@ -542,7 +542,7 @@ func TestSessionServiceBase_CompleteSession(t *testing.T) {
 			require.NoError(t, err)
 
 			ctx := context.Background()
-			result, err := service.CompleteSession(ctx, tc.sessionID, tc.answers)
+			result, err := service.CompleteSession(ctx, tc.sessionID, "1", tc.answers)
 
 			if tc.expectedError != "" {
 				require.Error(t, err)
@@ -554,6 +554,30 @@ func TestSessionServiceBase_CompleteSession(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSessionServiceBase_CompleteSession_ForbiddenForAnotherUser(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	mockState := entitiesTestdata.NewMockSessionState(ctrl)
+	session := entities.NewSessionWithCustomState("123", "1", []string{"Go"}, mockState)
+
+	storage.EXPECT().GetSessionBySessionID(gomock.Any(), "123").Return(session, nil)
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	result, err := service.CompleteSession(context.Background(), "123", "2", []*entities.UserAnswer{})
+
+	require.ErrorIs(t, err, entities.ErrForbidden)
+	require.Nil(t, result)
 }
 
 func TestSessionServiceBase_GetPassedStudentsTopics(t *testing.T) {

@@ -2,11 +2,9 @@ package public
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 
-	"github.com/go-chi/chi"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/reporting/pkg/dto"
@@ -60,7 +58,7 @@ func (s *Server) Routes() []httpport.Route {
 	return []httpport.Route{
 		{
 			Method:  http.MethodGet,
-			Pattern: fmt.Sprintf("%s/{mentor_id}%s", basePath, passedTopics),
+			Pattern: basePath + passedTopics,
 			Handler: s.GetPassedTopics,
 			Rights:  []string{accessor.RightGetReport},
 		},
@@ -75,12 +73,11 @@ func (s *Server) Routes() []httpport.Route {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        mentor_id path string true "Mentor ID"
 // @Success      200  {string}  string  "Successfully report generated"
 // @Failure      400  {object}  dto.ErrorDTO   "Invalid request parameters"
 // @Failure      404  {object}  dto.ErrorDTO   "No topics found"
 // @Failure      500  {object}  dto.ErrorDTO   "Internal server error"
-// @Router       /{mentor_id}/passed-topics [get]
+// @Router       /passed-topics [get]
 func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 	ctx, span, cancel := tracer.Start(req.Context(), "GetPassedTopicsHandlerSpan")
 	defer cancel()
@@ -88,11 +85,10 @@ func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 	slog.Info("GetPassedTopics started")
 	resp.Header().Set("Content-Type", "application/json")
 
-	mentorID := chi.URLParam(req, "mentor_id")
-
-	if mentorID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "mentor id invalid")
-		slog.Error("mentor id invalid", "error", err.Error())
+	mentorID, ok := accessor.Subject(req.Context())
+	if !ok || mentorID == "" {
+		err := errors.Wrap(entities.ErrForbidden, "subject missing in token")
+		slog.Error("subject missing in token", "error", err.Error())
 		span.SetError(err)
 		s.errProcessing(resp, err)
 		return

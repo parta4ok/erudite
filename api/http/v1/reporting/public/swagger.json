@@ -12,7 +12,7 @@
     "host": "localhost:8070",
     "basePath": "/reporting/v1",
     "paths": {
-        "/{mentor_id}/passed-topics": {
+        "/passed-topics": {
             "get": {
                 "security": [
                     {
@@ -33,13 +33,6 @@
                         "description": "Bearer {token}",
                         "name": "Authorization",
                         "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Mentor ID",
-                        "name": "mentor_id",
-                        "in": "path",
                         "required": true
                     }
                 ],

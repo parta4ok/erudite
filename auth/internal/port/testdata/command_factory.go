@@ -174,18 +174,18 @@ func (mr *MockCommandFactoryMockRecorder) NewGetUserByIDCommand(userID interface
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NewGetUserByIDCommand", reflect.TypeOf((*MockCommandFactory)(nil).NewGetUserByIDCommand), userID)
 }
 
-// NewIntrospectedCommand mocks base method.
-func (m *MockCommandFactory) NewIntrospectedCommand(cjwt string) entities.Command {
+// NewIntrospectCommand mocks base method.
+func (m *MockCommandFactory) NewIntrospectCommand(cjwt string) entities.Command {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "NewIntrospectedCommand", cjwt)
+	ret := m.ctrl.Call(m, "NewIntrospectCommand", cjwt)
 	ret0, _ := ret[0].(entities.Command)
 	return ret0
 }
 
-// NewIntrospectedCommand indicates an expected call of NewIntrospectedCommand.
-func (mr *MockCommandFactoryMockRecorder) NewIntrospectedCommand(cjwt interface{}) *gomock.Call {
+// NewIntrospectCommand indicates an expected call of NewIntrospectCommand.
+func (mr *MockCommandFactoryMockRecorder) NewIntrospectCommand(cjwt interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NewIntrospectedCommand", reflect.TypeOf((*MockCommandFactory)(nil).NewIntrospectedCommand), cjwt)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NewIntrospectCommand", reflect.TypeOf((*MockCommandFactory)(nil).NewIntrospectCommand), cjwt)
 }
 
 // NewSignInCommand mocks base method.

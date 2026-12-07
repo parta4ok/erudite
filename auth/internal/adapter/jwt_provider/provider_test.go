@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/stretchr/testify/require"
 
 	jwtprovider "github.com/parta4ok/kvs/auth/internal/adapter/jwt_provider"
@@ -124,7 +126,6 @@ func TestProvider_Generate_NilUser(t *testing.T) {
 }
 
 func TestProvider_Introspect_Success(t *testing.T) {
-	t.Skip()
 	t.Parallel()
 
 	provider, err := jwtprovider.NewProvider(
@@ -150,7 +151,6 @@ func TestProvider_Introspect_Success(t *testing.T) {
 	require.NotNil(t, claims)
 	require.Equal(t, originalUser.ID, claims.Subject)
 	require.Equal(t, originalUser.Username, claims.Username)
-	require.Equal(t, originalUser.Rights, claims.Rights)
 	require.Equal(t, "test-issuer", claims.Issuer)
 	require.Equal(t, []string{"test-audience"}, claims.Audience)
 }
@@ -265,73 +265,61 @@ func TestProvider_Introspect_ExpiredToken(t *testing.T) {
 	require.Contains(t, err.Error(), "jwt parse failure")
 }
 
-func TestProvider_GenerateAndIntrospect_RoundTrip(t *testing.T) {
-	t.Skip()
+func TestProvider_Introspect_ClaimValidation(t *testing.T) {
 	t.Parallel()
 
+	secret := []byte("test-secret")
+	provider, err := jwtprovider.NewProvider(secret, []string{"test-audience"}, "test-issuer", time.Hour)
+	require.NoError(t, err)
+
+	sign := func(claims jwt.RegisteredClaims) string {
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		signed, signErr := token.SignedString(secret)
+		require.NoError(t, signErr)
+
+		return signed
+	}
+
+	future := jwt.NewNumericDate(time.Now().Add(time.Hour))
+
 	tests := []struct {
-		name string
-		user *entities.User
+		name   string
+		claims jwt.RegisteredClaims
 	}{
 		{
-			name: "user_with_multiple_rights",
-			user: &entities.User{
-				ID:       "456",
-				Username: "admin",
-				Rights:   []string{"read", "write", "delete", "admin"},
+			name: "wrong issuer",
+			claims: jwt.RegisteredClaims{
+				Issuer:    "other-issuer",
+				Audience:  jwt.ClaimStrings{"test-audience"},
+				ExpiresAt: future,
 			},
 		},
 		{
-			name: "user_with_single_right",
-			user: &entities.User{
-				ID:       "789",
-				Username: "reader",
-				Rights:   []string{"read"},
+			name: "wrong audience",
+			claims: jwt.RegisteredClaims{
+				Issuer:    "test-issuer",
+				Audience:  jwt.ClaimStrings{"other-audience"},
+				ExpiresAt: future,
 			},
 		},
 		{
-			name: "user_with_no_rights",
-			user: &entities.User{
-				ID:       "999",
-				Username: "guest",
-				Rights:   []string{},
-			},
-		},
-		{
-			name: "user_with_special_characters",
-			user: &entities.User{
-				ID:       "111",
-				Username: "user@example.com",
-				Rights:   []string{"read", "write"},
+			name: "missing expiration",
+			claims: jwt.RegisteredClaims{
+				Issuer:   "test-issuer",
+				Audience: jwt.ClaimStrings{"test-audience"},
 			},
 		},
 	}
 
-	provider, err := jwtprovider.NewProvider(
-		[]byte("test-secret"),
-		[]string{"test-audience"},
-		"test-issuer",
-		time.Hour,
-	)
-	require.NoError(t, err)
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			token, err := provider.Generate(tt.user)
-			require.NoError(t, err)
-			require.NotEmpty(t, token)
+			claims, err := provider.Introspect(sign(tc.claims))
 
-			claims, err := provider.Introspect(token)
-			require.NoError(t, err)
-			require.NotNil(t, claims)
-
-			require.Equal(t, tt.user.ID, claims.Subject)
-			require.Equal(t, tt.user.Username, claims.Username)
-			require.Equal(t, tt.user.Rights, claims.Rights)
-			require.Equal(t, "test-issuer", claims.Issuer)
-			require.Equal(t, []string{"test-audience"}, claims.Audience)
+			require.ErrorIs(t, err, entities.ErrInvalidJWT)
+			require.Nil(t, claims)
 		})
 	}
 }

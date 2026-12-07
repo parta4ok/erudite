@@ -23,7 +23,7 @@ jwt:
     secret: erudite_secret
     aud: [students]
     iss: erudite_app
-    ttl: 24h
+    ttl: 2h
 nats:
     url: nats://nats:4222
     subject: sessions.*

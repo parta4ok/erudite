@@ -37,7 +37,7 @@ func (a *AuthService) Introspect(ctx context.Context, req *authv1.IntrospectRequ
 		return nil, status.Error(codes.Unauthenticated, err.Error())
 	}
 
-	res, err := a.factory.NewIntrospectedCommand(token).Exec(ctx)
+	res, err := a.factory.NewIntrospectCommand(token).Exec(ctx)
 	if err != nil {
 		slog.Error("introspect command exec failure", "error", err.Error())
 		span.SetError(err)

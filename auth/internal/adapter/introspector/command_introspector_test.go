@@ -85,7 +85,7 @@ func TestCommandIntrospector_Introspect(t *testing.T) {
 				Payload: tc.payload,
 			}, tc.execErr)
 
-			factory.EXPECT().NewIntrospectedCommand("token").Return(command)
+			factory.EXPECT().NewIntrospectCommand("token").Return(command)
 
 			svc, err := introspector.NewCommandIntrospector(factory)
 			require.NoError(it, err)

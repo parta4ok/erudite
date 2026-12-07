@@ -2,6 +2,7 @@ package jwtprovider
 
 import (
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -43,9 +44,8 @@ func NewProvider(secret []byte, aud []string, iss string, ttl time.Duration) (*P
 }
 
 type UserClaimsDTO struct {
-	Username string   `json:"user_name"`
-	Subject  string   `json:"sub"`
-	Rights   []string `json:"rights"`
+	Username string `json:"user_name"`
+	Subject  string `json:"sub"`
 	jwt.RegisteredClaims
 }
 
@@ -60,7 +60,6 @@ func (p *Provider) Generate(user *entities.User) (string, error) {
 	claims := UserClaimsDTO{
 		Username: user.Username,
 		Subject:  user.ID,
-		Rights:   user.Rights,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    p.iss,
 			Audience:  p.aud,
@@ -95,7 +94,9 @@ func (p *Provider) Introspect(tokenString string) (*entities.UserClaims, error) 
 				return nil, err
 			}
 			return p.secret, nil
-		})
+		},
+		jwt.WithIssuer(p.iss),
+		jwt.WithExpirationRequired())
 
 	if err != nil {
 		err = errors.Wrapf(entities.ErrInvalidJWT, "jwt parse failure: %v", err)
@@ -116,12 +117,27 @@ func (p *Provider) Introspect(tokenString string) (*entities.UserClaims, error) 
 		return nil, err
 	}
 
+	if !audienceOverlap(claims.Audience, p.aud) {
+		err := errors.Wrap(entities.ErrInvalidJWT, "audience mismatch")
+		slog.Error("audience mismatch", "error", err.Error())
+		return nil, err
+	}
+
 	slog.Info("Introspect completed")
 	return &entities.UserClaims{
 		Subject:  claims.Subject,
 		Username: claims.Username,
-		Rights:   claims.Rights,
 		Issuer:   claims.Issuer,
 		Audience: claims.Audience,
 	}, nil
+}
+
+func audienceOverlap(tokenAudiences, expected []string) bool {
+	for _, aud := range tokenAudiences {
+		if slices.Contains(expected, aud) {
+			return true
+		}
+	}
+
+	return false
 }

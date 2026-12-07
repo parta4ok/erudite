@@ -81,7 +81,7 @@ func NewCommandFactory(opts ...CommandFactoryOption) (*CommandFactory, error) {
 	return factory, nil
 }
 
-func (cf *CommandFactory) NewIntrospectedCommand(jwt string) entities.Command {
+func (cf *CommandFactory) NewIntrospectCommand(jwt string) entities.Command {
 	return command.NewIntrospectCommand(jwt, cf.storage, cf.jwtProvider)
 }
 

@@ -28,7 +28,7 @@ func NewCommandIntrospector(factory port.CommandFactory) (*CommandIntrospector, 
 
 func (introspector *CommandIntrospector) Introspect(ctx context.Context, token string,
 ) (*accessor.Claims, error) {
-	res, err := introspector.factory.NewIntrospectedCommand(token).Exec(ctx)
+	res, err := introspector.factory.NewIntrospectCommand(token).Exec(ctx)
 	if err != nil {
 		if errors.Is(err, entities.ErrInvalidJWT) ||
 			errors.Is(err, entities.ErrNotFound) {

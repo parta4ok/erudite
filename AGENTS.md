@@ -118,6 +118,12 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Confirm the task formulation with the user only when it is ambiguous.
 - Navigation, review and diagnostics are always available to the user on request.
 
+## Protected branches (categorical, no exceptions)
+
+- NEVER commit to or push to `main` directly. Every change — code, configuration, documentation, OpenSpec artifacts, generated files, one-line fixes — goes through a branch and a PR. There is no "docs-only" or "harmless" carve-out.
+- Before any commit or push, verify the current branch (`git branch --show-current`). Chain git commands with `&&` so a failed step stops the sequence instead of continuing on the wrong branch.
+- Merging a PR is allowed only after the user's approval of that PR and a green CI. `--admin` merges still require that approval.
+
 ## Workflow: spec-driven
 
 - Any behavior or contract change starts with an OpenSpec change (proposal → specs → design → tasks). Pure bugfixes with a reproduction may go without a change.

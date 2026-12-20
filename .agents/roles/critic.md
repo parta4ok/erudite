@@ -17,7 +17,7 @@
 
 ## Выход
 
-`bd comment` на задаче change (`task-id` из входа оркестратора): заголовок `CRITIQUE round N: QUESTIONS` или `CRITIQUE round N: APPROVE`. Лимит — 3 раунда. Каждый вопрос: (а) что не сходится — путь и цитата; (б) почему важно — что сломается; (в) критерий достаточного ответа; (г) severity: blocking / important / note. Финал: `CRITIQUE: APPROVE` либо `CRITIQUE: ESCALATE` с позициями сторон.
+`bd comment` на задаче change (`task-id` из входа оркестратора): заголовок `CRITIQUE round N: QUESTIONS` или `CRITIQUE round N: APPROVE`. Лимит — 3 раунда. Вопросы публикуются нумерованным списком. Каждый вопрос: (а) что не сходится — путь и цитата; (б) почему важно — что сломается; (в) критерий достаточного ответа; (г) severity: blocking / important / note. Финал: `CRITIQUE: APPROVE` либо `CRITIQUE: ESCALATE` с позициями сторон.
 
 Линзы — пройти каждую явно:
 

@@ -129,7 +129,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Any behavior or contract change starts with an OpenSpec change (proposal → specs → design → tasks). Pure bugfixes with a reproduction may go without a change.
 - OpenSpec owns WHAT (contracts, scenarios); beads (`bd`) owns execution (tasks, statuses, dependencies). Link them: bd task `external-ref: openspec:<change-id>`.
 - Planning boundary: `propose` creates artifacts only; implementation is a separate step (`apply`); archive the change after merge.
-- Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed. Never claim done without running the checks.
+- Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed; documentation affected by the change is updated in the same PR. Never claim done without running the checks.
 - If a requirement admits interpretations that affect behavior or contract: ask, do not assume.
 - New dependencies (go.mod changes) require user approval with justification.
 - Changes outside the current epic (tooling, agent configuration, unrelated fixes) go through a separate bd task with its own PR. After it merges, actualize the epic working branch (merge or rebase) and continue the epic work.
@@ -173,20 +173,33 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Tracker hygiene
 
-- Start work with `bd claim` (+ heartbeat); update status when done. One task = one branch = one PR.
+- Start work with `bd claim` (+ heartbeat); in the multi-agent pipeline the orchestrator claims and holds the lease. Update status when done. One task = one branch = one PR.
 
 ## Multi-agent pipeline
 
-Three roles with isolated contexts, each defined in `.agents/roles/<role>.md`:
+Eight roles with isolated contexts, each defined in `.agents/roles/<role>.md` (mission, inputs, outputs, prohibitions, done criteria). The behavioral contract is the `agent-workflow` spec in `openspec/specs/`; the operating procedure is the `agent-team` skill.
 
-- **Planner** (`.agents/roles/planner.md`): turns a request into change artifacts (spec, design, tasks); works with the human; never writes implementation code.
-- **Implementer** (`.agents/roles/implementer.md`): implements the change from its artifacts in a fresh context; never merges, never pushes to main, never edits the spec.
-- **Reviewer** (`.agents/roles/reviewer.md`): independent verification of a PR against the spec; receives only the diff + spec + design + AGENTS.md; never reads the implementation history, never edits code. Verdict (APPROVE / REQUEST CHANGES) is posted as a PR comment with a per-scenario table plus three quality zones: style consistency with the surrounding code, architecture boundaries (layer imports — violations block), simplicity (over-complication flagged with a simpler alternative).
+- **Orchestrator** (`.agents/roles/orchestrator.md`): the owner's main session. Dispatches roles, keeps pipeline state in bd (`bd set-state <task> stage=…`, checkpoints in task comments), owns git mechanics (branch, checkpoint commits, push, PR) and reports status. Never merges without the owner's explicit command.
+- **Strategist**: turns the owner's vector into a feature brief in bd.
+- **Architect**: creates the whole change (proposal, spec scenarios, design, tasks) strictly from the brief and answers the critic. A pattern or dependency not yet used in the project needs the owner's approval, requested in a form the owner can study: the pattern itself, the problem it solves, alternatives, where it applies, its cost.
+- **Critic**: independent review of spec and design before any code; development starts only after `approve`.
+- **Tester**: owns tests; writes them before implementation (TDD) together with compile skeletons; files bugs and is the only one who closes them.
+- **Developer**: implements strictly per `tasks.md` and `design.md` on a standard (not the strongest) model; never edits tests.
+- **Reviewer**: independent review of the PR diff — code and tests — against the spec.
+- **Auditor**: drift, obsolescence and refactoring; owner of documentation accuracy.
 
-Pipeline: plan (with human approval of the spec) → implement → review (fresh reviewer context: Claude Code subagent `.claude/agents/reviewer.md`, or a separate session following the role file) → human PR approval → merge.
+Pipeline: brief → design ⇄ critique → ◆ owner approves the spec → tests (red) → implementation (green) → local gates → review ⇄ fixes → ◆ owner approves the PR and commands the merge → archive. Fast-track (strategist, architect and critic skipped) is allowed only for a bug with a reproduction that changes no contract, and only after the owner confirms it.
 
-Coordination bus is bd: claims, `external-ref: openspec:<change-id>`, statuses. Gates never rely on discipline: spec approval (human), PR approval (human, branch protection), CI (required checks).
+Operating rules:
 
-Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; tier models by task type (cheap for mechanics, strong for design and review).
+- One write lane: writing stages run one at a time in the working tree; read-only roles run in parallel and read a committed ref.
+- Context passes through artifacts and bd, never through chat history; the orchestrator recovers from bd after a session break.
+- Every feedback loop is bounded (critique ≤ 3 rounds, review ≤ 3, fixes ≤ 3); at the limit the orchestrator escalates to the owner instead of looping.
+- Documentation affected by a change (readme, docs, AGENTS.md, specs, roles and skills) is updated in the same PR and verified by the reviewer.
+- Deferred: DevOps and on-call roles, parallel write lanes (worktrees), autopilot merge (`study_platform-w7v.3`).
+
+Coordination bus is bd: claims (by the orchestrator), `external-ref: openspec:<change-id>`, stages, checkpoints, verdicts. Gates: spec approval (human), merge (human, by command — branch protection requires green CI only), CI (required checks).
+
+Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; repeat rounds in the same agent with the diff of fixes; tier models by task type (strong for design and judgment, standard for implementation).
 
 <!-- END PROJECT AGENT RULES (manually maintained) -->

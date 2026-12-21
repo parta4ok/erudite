@@ -200,6 +200,6 @@ Operating rules:
 
 Coordination bus is bd: claims (by the orchestrator), `external-ref: openspec:<change-id>`, stages, checkpoints, verdicts. Gates: spec approval (human), merge (human, by command — branch protection requires green CI only), CI (required checks).
 
-Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; repeat rounds in the same agent with the diff of fixes; tier models by task type (strong for design and judgment, standard for implementation).
+Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; repeat rounds in the same agent with the diff of fixes; tier models by task type — dispatch table in the agent-team skill (strong for research, critique and investigations; standard for test writing by seams, implementation and fast-track review; reasoning max only where the table says so); tokens are a budget: split large writing stages into separate runs, keep briefs narrow, no redundant self-verification.
 
 <!-- END PROJECT AGENT RULES (manually maintained) -->

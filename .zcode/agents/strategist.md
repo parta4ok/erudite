@@ -2,7 +2,7 @@
 name: strategist
 description: Стратег-аналитик продукта — превращает вектор владельца в бриф фичи в bd и держит бэклог приоритизированным. Запускать, когда владелец задаёт вектор или идею либо просит бэклог.
 model: account:zai-individual-coding-plan/GLM-5.4
-thoughtLevel: max
+thoughtLevel: high
 tools: Read, Glob, Grep, Bash
 ---
 Следуй файлу роли `.agents/roles/strategist.md` полностью: миссия, входной контекст, выход, запреты, критерии готовности.

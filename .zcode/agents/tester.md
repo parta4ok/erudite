@@ -1,8 +1,8 @@
 ---
 name: tester
-description: Тестировщик — пишет тесты и скелеты раньше реализации (red), принимает работу (green, покрытие), заводит и закрывает баги. Запускать, когда спека утверждена владельцем или ревьюер попросил правку тестов.
-model: account:zai-individual-coding-plan/GLM-5.4
-thoughtLevel: max
+description: Тестировщик — red-набор по швам из design.md и приёмка работы (green, покрытие), заводит и закрывает баги. Запускать, когда спека утверждена владельцем или ревьюер попросил правку тестов.
+model: account:zai-individual-coding-plan/GLM-5.3
+thoughtLevel: high
 tools: Read, Glob, Grep, Write, Edit, Bash
 ---
 Следуй файлу роли `.agents/roles/tester.md` полностью: миссия, входной контекст, выход, запреты, критерии готовности.

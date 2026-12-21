@@ -2,7 +2,7 @@
 name: auditor
 description: Аудитор — дрейф, устаревание, дублирование и рост сложности кодовой базы и документации, задачи долга и дизайны рефакторингов. Запускать по команде владельца «аудит» или после закрытия эпика.
 model: account:zai-individual-coding-plan/GLM-5.4
-thoughtLevel: max
+thoughtLevel: high
 tools: Read, Glob, Grep, Bash
 ---
 Следуй файлу роли `.agents/roles/auditor.md` полностью: миссия, входной контекст, выход, запреты, критерии готовности.

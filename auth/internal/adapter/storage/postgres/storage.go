@@ -442,11 +442,13 @@ func (s *Storage) GetLinkedUsers(ctx context.Context, userID string,
 
 	row := s.db.QueryRow(ctx, query, args...)
 
+	// Mentor columns are nullable: LEFT JOIN yields NULL when the student has
+	// no group or the linked mentor no longer exists.
 	var (
 		studentUID, studentName, studentPasswordHash, studentFullname string
 		studentRights                                                 []string
 		studentContactsRaw                                            []byte
-		mentorUID, mentorName, mentorPasswordHash, mentorFullname     string
+		mentorUID, mentorName, mentorPasswordHash, mentorFullname     *string
 		mentorRights                                                  []string
 		mentorContactsRaw                                             []byte
 		studentGroupIDRaw, mentorGroupIDRaw                           interface{}
@@ -488,14 +490,6 @@ func (s *Storage) GetLinkedUsers(ctx context.Context, userID string,
 		return nil, err
 	}
 
-	var mentorContacts map[string]string
-	if err := json.Unmarshal(mentorContactsRaw, &mentorContacts); err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "unmarshal mentor contacts failure: %v", err)
-		slog.Error("unmarshal mentor contacts failure", "error", err.Error())
-		span.SetError(err)
-		return nil, err
-	}
-
 	var studentGroupID string
 	if studentGroupIDRaw != nil {
 		studentGroupID, _ = studentGroupIDRaw.(string)
@@ -511,16 +505,32 @@ func (s *Storage) GetLinkedUsers(ctx context.Context, userID string,
 		GroupID:      studentGroupID,
 	}
 
+	if mentorUID == nil {
+		slog.Info("GetLinkedUsers completed without mentor")
+		return &entities.LinkedUsers{
+			Student:   student,
+			Recipient: nil,
+		}, nil
+	}
+
+	var mentorContacts map[string]string
+	if err := json.Unmarshal(mentorContactsRaw, &mentorContacts); err != nil {
+		err = errors.Wrapf(entities.ErrInternal, "unmarshal mentor contacts failure: %v", err)
+		slog.Error("unmarshal mentor contacts failure", "error", err.Error())
+		span.SetError(err)
+		return nil, err
+	}
+
 	var mentorGroupID string
 	if mentorGroupIDRaw != nil {
 		mentorGroupID, _ = mentorGroupIDRaw.(string)
 	}
 
 	mentor := &entities.User{
-		ID:           mentorUID,
-		Username:     mentorName,
-		PasswordHash: mentorPasswordHash,
-		FullName:     mentorFullname,
+		ID:           *mentorUID,
+		Username:     *mentorName,
+		PasswordHash: *mentorPasswordHash,
+		FullName:     *mentorFullname,
 		Rights:       mentorRights,
 		Contacts:     mentorContacts,
 		GroupID:      mentorGroupID,

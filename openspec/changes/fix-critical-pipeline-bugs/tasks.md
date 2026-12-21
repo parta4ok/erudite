@@ -6,10 +6,10 @@
 
 ## 1. auth: студент без ментора
 
-- [ ] 1.1 `auth/internal/entities/linked_users.go`: комментарий к полю `Recipient` — `nil` означает, что у студента нет ментора (D1); код сущности не меняется. Проверка: текст соответствует 1.2 и таблице D4
-- [ ] 1.2 `auth/internal/adapter/storage/postgres/storage.go`, `GetLinkedUsers`: NULL в колонках ментора даёт `Recipient == nil` и заполненного студента без ошибки; отсутствие строки студента даёт `ErrNotFound` (D1). Проверка: L1-тесты (`KVS_TEST_L1`) — студент без `GroupID`, студент в группе с `linked_id` несуществующего пользователя; `TestStorage_FlowWithGroupAndLinkedUsers` остаётся зелёным; `task l1_test`
-- [ ] 1.3 `auth/internal/port/grpc/private/server.go`, `GetLinkedUsers`: получатель отсутствует — ответ несёт пустой `Recipient`, заполненного студента и пустое сообщение `Error` (D1). Проверка: изолированный тест с моками `port/testdata` и `entities/testdata`
-- [ ] 1.4 `docs/auth/docs.md`: в разделе gRPC API описан `GetLinkedUsers` — получатель отсутствует у студента без ментора (D1). Проверка: текст соответствует 1.2 и 1.3
+- [x] 1.1 `auth/internal/entities/linked_users.go`: комментарий к полю `Recipient` — `nil` означает, что у студента нет ментора (D1); код сущности не меняется. Проверка: текст соответствует 1.2 и таблице D4
+- [x] 1.2 `auth/internal/adapter/storage/postgres/storage.go`, `GetLinkedUsers`: NULL в колонках ментора даёт `Recipient == nil` и заполненного студента без ошибки; отсутствие строки студента даёт `ErrNotFound` (D1). Проверка: L1-тесты (`KVS_TEST_L1`) — студент без `GroupID`, студент в группе с `linked_id` несуществующего пользователя; `TestStorage_FlowWithGroupAndLinkedUsers` остаётся зелёным; `task l1_test`
+- [x] 1.3 `auth/internal/port/grpc/private/server.go`, `GetLinkedUsers`: получатель отсутствует — ответ несёт пустой `Recipient`, заполненного студента и пустое сообщение `Error` (D1). Проверка: изолированный тест с моками `port/testdata` и `entities/testdata`
+- [x] 1.4 `docs/auth/docs.md`: в разделе gRPC API описан `GetLinkedUsers` — получатель отсутствует у студента без ментора (D1). Проверка: текст соответствует 1.2 и 1.3
 
 ## 2. auth: mentor-groups
 

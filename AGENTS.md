@@ -143,9 +143,10 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Layers: `entities` → `cases` → `ports` / `adapters`. Ports are request entry points (HTTP/gRPC). Wiring lives in `pkg/application`.
 - Cross-service generalizations go to `toolkit`; do not duplicate between services.
 - Import rules:
-    - `entities`: nothing beyond `github.com/pkg/errors`. Known debt: `uuid` in `auth/internal/entities/dynamic_registration.go` — to be removed in the global refactoring.
-    - `cases`: `entities` + `cases/common` + `toolkit/pkg/tracer` (allowed exception: tracing is cross-cutting).
+    - `entities`: stdlib, `github.com/pkg/errors`, and own `internal/entities` only.
+    - `cases`: as `entities`, plus own `internal/cases` and `toolkit/pkg/tracer` (allowed exception: tracing is cross-cutting).
     - `ports` / `adapters`: may import `toolkit`.
+    - Isolation: `port` must not import its `internal/adapter`; `adapter` must not import its `internal/port`.
 - Architecture import rules are enforced by golangci-lint `depguard`; violations fail CI.
 - Errors: sentinel errors in `entities/errors.go`, wrap with `pkg/errors` preserving the chain; no bare `fmt.Errorf` that breaks `errors.Is`.
 

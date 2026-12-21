@@ -35,7 +35,7 @@ L2-теста для отчёта сессии нет — обоснование
 Юнит-тестов нет: `os.Exit` и запись файла в CI проверяются командами. Тестировщику в этой группе писать нечего.
 
 - [ ] 4.1 `.github/actions/setup-environment/action.yml`: `.env` содержит обе переменные — вторая строка дописывает файл (D8). Проверка: в диффе `>>`; job L2 в CI зелёный
-- [ ] 4.2 `toolkit/nats/migrations/cmd/main.go`: ветки `up`, `down` и неизвестного режима завершаются с кодом 1 (D9). Проверка: `docker compose --profile l1 run --rm -e MIGRATION_MODE=bogus nats-migrations; echo $?` — до правки 0, после 1
+- [x] 4.2 `toolkit/nats/migrations/cmd/main.go`: ветки `up`, `down` и неизвестного режима завершаются с кодом 1 (D9). Проверка: `docker compose --profile l1 run --rm -e MIGRATION_MODE=bogus nats-migrations; echo $?` — до правки 0, после 1
 
 ## 5. Интеграционные проверки
 

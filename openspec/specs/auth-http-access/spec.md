@@ -60,8 +60,8 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 #### Scenario: Ментор запрашивает свои группы
 
-- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/{user_id}/mentor-groups`
-- **THEN** система выполняет обработчик
+- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/{user_id}/mentor-groups`, где `user_id` совпадает с субъектом токена
+- **THEN** система выполняет обработчик и возвращает 200 с массивом групп
 
 ### Requirement: Ошибки инфраструктуры
 
@@ -80,3 +80,21 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 - **WHEN** запрос на защищённый эндпоинт приходит без токена
 - **THEN** система возвращает 401 с телом `{"status_code": 401, "err_msg": "..."}` и `Content-Type: application/json`
+
+### Requirement: Владелец запроса групп ментора
+
+`GET /auth/v1/{user_id}/mentor-groups` SHALL возвращать группы только владельцу: субъект токена SHALL совпадать с `user_id` пути, иначе 403 без раскрытия данных.
+
+#### Scenario: Ментор запрашивает группы другого ментора
+
+- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/{user_id}/mentor-groups`, где `user_id` принадлежит другому ментору
+- **THEN** система возвращает 403 и не раскрывает группы и студентов
+
+### Requirement: Пустой список групп не является ошибкой
+
+Ментор без созданных групп SHALL получать 200 и пустой массив `[]`; отсутствие групп не SHALL трактоваться как 404 ни в HTTP, ни во внутреннем gRPC-ответе.
+
+#### Scenario: Ментор без групп
+
+- **WHEN** ментор без созданных групп запрашивает `GET /auth/v1/{user_id}/mentor-groups` для себя
+- **THEN** система возвращает 200 и пустой массив `[]`

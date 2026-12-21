@@ -15,22 +15,22 @@
 
 Тестовые файлы `entities` и `cases` импортируют `gomock`, `testify`, `uuid` и свои `testdata`; каталоги `testdata` не загружаются шаблоном `./...` и линтером не видны. `uuid` в production-коде `entities` нет — только в `auth/internal/entities/user_test.go`.
 
-**HTTP-порт toolkit** (`toolkit/pkg/port/http/http_port.go`): роутер chi собирается внутри `Start` (строки 77–111); middleware подключаются через `Use` и действуют на все маршруты; у middleware интроспекции есть только явный список пропускаемых путей (`WithSkipPaths`). `http.Server.WriteTimeout` равен `Config.Timeout` (строка 95).
-
-**Запуск и соединения.** `BaseApplication.RunAndAwait` стартует все порты параллельно и завершает процесс при ошибке любого порта. NATS-публикатор toolkit (`broker/nats/publisher`) соединяется в конструкторе, но хранит только `JetStreamContext`; порт потребителя (`port/nats`) хранит `*nats.Conn` и соединяется в `Start`. Хранилища создают пул через `pgxpool.New`, который не устанавливает соединение до первого запроса. auth подключает NATS-публикатор на старте (`auth/pkg/application/application.go:71–81, 227–237`), но `auth_app` в compose зависит только от `postgres`.
-
-**gRPC.** grpc-go v1.75.0 не регистрирует службу здоровья автоматически (`server.go`, `NewServer`); `health.Server.Check` возвращает `NotFound`, пока не вызван `SetServingStatus`.
+**Запуск и соединения.** `BaseApplication` стартует все порты (`port.BasePort`: `Start`, `Stop`) параллельно через `WithPort` и завершает процесс при ошибке любого порта. NATS-публикатор toolkit (`broker/nats/publisher`) соединяется в конструкторе, но хранит только `JetStreamContext`; порт потребителя (`port/nats`) хранит `*nats.Conn` и соединяется в `Start`. Хранилища создают пул через `pgxpool.New`, который не устанавливает соединение до первого запроса. auth подключает NATS-публикатор на старте (`auth/pkg/application/application.go:71–81, 227–237`), но `auth_app` в compose зависит только от `postgres`.
 
 **Зависимости сервисов по wiring** (уточнено по коду; в черновике от 08.12 были указаны не все):
 
-| Сервис | Зависимости |
-|---|---|
-| auth | PostgreSQL, NATS (публикатор события динамической регистрации) |
-| question | PostgreSQL, NATS (публикатор), gRPC auth (интроспекция) |
-| reporting | NATS (потребитель и публикатор), gRPC auth, HTTP question (приватный порт) |
-| notificationhub | NATS (потребитель); HTTP-порта нет |
+| Сервис | Зависимости | Бизнес-порты |
+|---|---|---|
+| auth | PostgreSQL, NATS (публикатор события динамической регистрации) | HTTP `:8090`, gRPC `:8091` |
+| question | PostgreSQL, NATS (публикатор), gRPC auth (интроспекция) | HTTP `:8080`, HTTP `:8081` |
+| reporting | NATS (потребитель и публикатор), gRPC auth, HTTP question (приватный порт) | HTTP `:8070` |
+| notificationhub | NATS (потребитель) | нет |
 
-**Стенд.** У контейнеров приложений нет `healthcheck`; образы собраны на `alpine:latest` (BusyBox `wget` доступен: проверено — 200 даёт код 0, ошибка HTTP и отказ соединения — код 1). L2-тесты последовательные (`t.Parallel()` в `test/l2` нет), адреса хостов захардкожены (`localhost:8090`, `:8080`, `:8070`), выполняются на хосте, где доступен `docker compose`.
+**Стенд.** У контейнеров приложений нет `healthcheck`; образы собираются на `golang:1.27-alpine` (без патч-версии) и `alpine:latest` — пять `FROM alpine:latest` в двух dockerfile (BusyBox `wget` доступен: проверено — 200 даёт код 0, ошибка HTTP и отказ соединения — код 1). Адреса хостов захардкожены (`localhost:8090`, `:8080`, `:8070`), L2-тесты выполняются на хосте, где доступен `docker compose`. У `postgres` нет именованного тома: данные живут в анонимном томе, и `docker compose down` отдаёт новую пустую базу.
+
+**Параллельность L2.** В `test/l2` 18 из 22 тестов верхнего уровня вызывают `t.Parallel()` — все 5 в `auth_l2_test.go` и 13 из 17 в `question_l2_test.go`; последовательны `TestUserDeletion`, `TestErrorCases`, `TestConcurrentRequests`, `TestUpdateUser`. Go доигрывает последовательные тесты верхнего уровня до конца, прежде чем продолжить приостановленные параллельные, поэтому тесты, останавливающие контейнеры, безопасны, только пока сами не вызывают `t.Parallel()` (включая подтесты).
+
+**Правило Compose для одноразовых сервисов.** Под `up --wait` завершившийся одноразовый сервис, на который никто не ссылается через `depends_on … service_completed_successfully`, считается ошибкой ожидания (проверено на реальном стенде, Compose v5.6.1: 3 из 3 прогонов в профиле `l1` — код 1 при здоровых `postgres`, `nats`, `jaeger` и `Exit (0)` у обоих миграторов). Поэтому в профиле без приложений `up --wait` получает список инфраструктуры, а миграторы запускаются отдельными `run --rm`.
 
 **Моки.** 27 директив `//go:generate mockgen` в режиме `-source` вызывают бинарник из `PATH`; пути библиотеки в директивах нет.
 
@@ -46,26 +46,29 @@
 
 **Non-Goals** (закреплены за другими change программы):
 
-- изменение бизнес-поведения, контрактов HTTP/gRPC/событий, схемы конфигурации, кроме ключей порта проверок состояния notificationhub (`unify-config-observability`);
+- изменение бизнес-поведения, контрактов HTTP/gRPC/событий, схемы конфигурации, кроме ключей порта состояния каждого сервиса и адресов проверок состояния зависимостей (`unify-config-observability`);
 - coverage-гейт, изоляция и структура L2 (`harden-tests`);
 - полная актуализация `question/docs`, `docs/**` (`rewrite-docs`);
 - обратная сторона мигратора NATS (`study_platform-87l`), секреты в CI action (`study_platform-7dp`);
-- закрепление базового образа по версии и непривилегированный пользователь в `dockerfile` — найдено при исследовании, в бриф не входит (см. «Решения, ожидающие владельца», З4).
+- непривилегированный пользователь в `dockerfile` (`study_platform-mp3`, оценка — в отчёте архитектора);
+- дефект `toolkit/pkg/auth/client.New` (`study_platform-ao3`) — отдельный fast-track.
 
-## Решения, ожидающие владельца
+## Решения владельца
 
-Артефакты написаны под рекомендуемый ответ. Иное решение меняет только названные пункты.
+Решения приняты 2026-12-21 — комментарии «РЕШЕНИЯ ВЛАДЕЛЬЦА» в задаче `study_platform-kkk.2`. Артефакты написаны под них; форма вопроса снята.
 
-| № | Вопрос | Рекомендация (принято в дизайне) | Что меняется при ином ответе |
+| № | Вопрос | Решение (одобрено 2026-12-21) | Где в дизайне |
 |---|---|---|---|
-| О1 | Новая зависимость `go.uber.org/mock` вместо `github.com/golang/mock`. Разрешена в принципе 08.12.2026. | Принять: D3. В `go.mod` одна строка заменяется другой (`github.com/golang/mock v1.6.0` → `go.uber.org/mock v0.6.0`), косвенных зависимостей не добавляется; регенерация 27 моков проверена на копии и воспроизводима (D3, задачи 1.2, 1.3). | — |
-| О2 | Новый внешний артефакт: образ `migrate/migrate:v4.17.1` в compose. | Принять: D10. Та же версия, что CI устанавливает на хост сегодня. | Собственный образ мигратора в репозитории по образцу NATS: либо Go-зависимость `golang-migrate` в `go.mod` (новая зависимость), либо загрузка того же бинарника при сборке образа. |
-| З1 | У notificationhub нет HTTP-порта: проверкам состояния нужен отдельный слушатель и новый ключ конфигурации. | Добавить порт только для проверок состояния: D9. | Отказ от HTTP-проверок в notificationhub: из спеки уходят упоминания notificationhub, `healthcheck` его контейнера становится процессным, D9 и задачи 5.3, 6.2 (строка notificationhub) удаляются. |
-| З2 | Какую проверку использует `healthcheck` контейнера: черновик от 08.12 указывал `/health/live`. | `/health/ready`: «здоров» означает «готов»; `up --wait` становится барьером готовности для L2. | `/health/live`: правится одна строка `test` в каждом `healthcheck`, сценарий «Контейнер приложения unhealthy» исключается из спеки. |
-| З3 | Кодировать ли в depguard изоляцию `port` и `adapter` друг от друга. `AGENTS.md` этого прямо не требует, задача `study_platform-bkr` говорила «без ограничений». | Кодировать в обе стороны: иначе перенос `CommandFactory` ничем не защищён. | Только правила `entities` и `cases`: из D1 уходят списки `port` и `adapter`, из задачи 2.6 — соответствующая строка `AGENTS.md`. |
-| З4 | Не входит в бриф: образы приложений собираются на `alpine:latest` и работают от root. | Отдельная bd-задача и PR; в этот change не включать. | Включение в change добавляет две задачи в группу 5. |
+| О1 | Новая зависимость `go.uber.org/mock` вместо `github.com/golang/mock`. | Принята. В `go.mod` одна строка заменяется другой (`github.com/golang/mock v1.6.0` → `go.uber.org/mock v0.6.0`), косвенных зависимостей не добавляется; регенерация 27 моков проверена на копии и воспроизводима. | D3, задачи 1.2, 1.3 |
+| О2 | Новый внешний артефакт: образ `migrate/migrate:v4.17.1` в compose. | Разрешён. Та же версия, что CI устанавливает на хост сегодня; тег закреплён, `linux/amd64` и `linux/arm64` есть. | D10, задачи 5.3, 5.5, 5.6, 7.2 |
+| З1 | У notificationhub нет HTTP-порта: проверкам состояния нужен отдельный слушатель. | Вариант А — HTTP-слушатель. Механизм единый для всех сервисов и живёт в toolkit: отдельный порт через отдельный интерфейс, а не особый случай notificationhub. gRPC-проверка здоровья не вводится. | D6–D8, задачи 4.1–4.5, 5.1, 5.2, 5.4 |
+| З2 | Какую проверку использует `healthcheck` контейнера. | `/health/ready`: «здоров» означает «готов»; `up --wait` становится барьером готовности. | D10, задача 5.4 |
+| З3 | Кодировать ли в depguard изоляцию `port` и `adapter` друг от друга. | Кодировать в обе стороны; известные нарушения исправляются; правило — в `AGENTS.md`. | D1, D2, задачи 2.3, 2.4, 2.6 |
+| З4 | Образы собираются на `alpine:latest` и работают от root. | Теги базовых образов фиксируются конкретными версиями в рамках этого change и впоследствии бампятся периодически, как остальные зависимости; порядок обновления — в `AGENTS.md`. «Не от root» — отдельная задача `study_platform-mp3`. | D9, задачи 5.7, 6.1 |
 
-**Одобрение владельца (заполняется после гейта):** ______
+Дизайн механизма проверок состояния по З1 владелец рассмотривает на гейте спеки.
+
+**Утверждение спеки (гейт владельца):** ______
 
 ## Decisions
 
@@ -128,7 +131,7 @@
 | проверки `pgx.ErrNoRows` после `Query` | auth `storage.go:577, 623, 721`; question `storage.go:698, 828, 864` | `Query` не возвращает `ErrNoRows` — только `QueryRow(...).Scan` |
 | `ErrReportingServiceStopped` | `reporting/internal/cases/reporting_service.go:16–19` | sentinel вне `entities`; используется только внутри cases (`:150, 210, 285`), тестами не упоминается |
 
-- После удаления ветки `InitState` состояния, отличные от `ActiveState` и `CompletedState`, получают в `StoreSession` явный ответ `ErrInvalidState` вместо недостижимой записи. Ветка чтения `InitState` в `recoverSession` (`storage.go:383–398`) остаётся: терпит строки, оставшиеся от старых версий, и будет пересмотрена вместе с восстановлением сессий в `question-session-domain`.
+- После удаления ветки `InitState` состояния, отличные от `ActiveState` и `CompletedState`, получают в `StoreSession` явный ответ `ErrInvalidState` вместо недостижимой записи. Новое поведение фиксируется тестом: L1-тест `StoreSession` с сессией в `init state` ожидает `ErrInvalidState` — красный до удаления ветки, зелёный после (раздел «Швы для тестов»). Ветка чтения `InitState` в `recoverSession` (`storage.go:383–398`) остаётся: терпит строки, оставшиеся от старых версий, и будет пересмотрена вместе с восстановлением сессий в `question-session-domain`.
 - `ErrReportingServiceStopped` переносится в `reporting/internal/entities/errors.go` с тем же текстом; `errors.Is` не меняется.
 - Перекрёстные ссылки: `question-session-domain` (outbox) снова использует ключ `nats.event_timeout` для question и добавит его заново; `reporting-notification-resilience` (задача 3.3) упоминает `TitlePrefix` — при планировании того change ссылку убрать.
 
@@ -181,88 +184,179 @@
 
 Не переименуются: `marshalling`, `cancelled`, `behaviour` (британское написание, а не опечатка); стилистические огрехи (`percents`, `signed of jwt failure`) — вне категории опечаток.
 
-### D6: проверки состояния — в toolkit, вне middleware
+Перекрёстная ссылка на `ErrUnprocessibleEntity`: в этом change правится только question (`question/internal/entities/errors.go:9`, `user_answer.go:12`). Соседние changes используют имя с опечаткой: `complete-authorization` (`tasks.md:20, 23`) заводит в auth новую sentinel `ErrUnprocessibleEntity`; `unify-contracts` (`design.md:17`, `tasks.md:9`) маппит `ErrUnprocessibleEntity` → 422. Оба правятся в своих change — при их планировании имена заменяются на `ErrUnprocessableEntity`, иначе в единой таблице маппинга окажутся два имени одного понятия.
 
-- `toolkit/pkg/httpx`: `WriteHealthOK(w)` — 200 и `{"status":"ok"}`; `WriteHealthDegraded(w, deps []string)` — 503 и `{"status":"degraded","dependencies":[…]}`; обе ставят `Content-Type: application/json`.
-- `toolkit/pkg/port/http`: сборка обработчика выносится из `Start` в неэкспортируемый `(*Port).handler() http.Handler`. Обработчик верхнего уровня по пути запроса: `/health/live` (`GET`) → `WriteHealthOK`; `/health/ready` (`GET`) → проверки D7; остальное — chi-роутер с middleware и бизнес-маршрутами, как сегодня.
-- Проверки состояния регистрирует порт toolkit всегда, на каждом HTTP-порту сервиса; опции включения нет.
-- Проверки состояния не проходят через middleware интроспекции и трассировки: отвечают без токена и не создают спаны на каждый запрос проб.
+### D6: порт состояния — отдельный слушатель у каждого сервиса
 
-Альтернативы. (а) Добавить пути проверок в `WithSkipPaths` middleware в wiring каждого сервиса — отвергнуто: три сервиса дублируют список, новый сервис остаётся без проверок; трассировка всё равно создаёт спаны. (б) Отдельный слушатель проверок состояния в каждом сервисе — отвергнуто: четыре новых ключа конфигурации ради того, что даёт один обработчик; для notificationhub это всё же необходимо (D9), поскольку у него нет HTTP-порта. (в) Экспортируемый `Port.Handler()` для тестов — отвергнуто: публичный API без потребителя вне тестов; тест toolkit идёт изнутри пакета (прецедент — `toolkit/pkg/middleware/introspection_test.go`).
+Механизм один для всех четырёх сервисов и живёт в toolkit — пакет `toolkit/pkg/port/health`. Notificationhub не особый случай: его порт состояния такой же, как у остальных, просто рядом нет бизнес-портов.
+
+**Интерфейс** — единственный шов между портом и сервисом:
+
+```go
+// Checker называет зависимости сервиса, которые недоступны.
+type Checker interface {
+	Ready(ctx context.Context) (unavailable []string)
+}
+
+// Check — именованная проверка зависимости: непустая ошибка — зависимость недоступна.
+type Check struct {
+	Name  string
+	Check func(ctx context.Context) error
+}
+
+// NewChecker собирает Checker из именованных проверок.
+func NewChecker(checks ...Check) (Checker, error)
+```
+
+- `NewChecker` выполняет проверки последовательно, в порядке объявления, все до конца и возвращает имена тех, что вернули ошибку. Пустое имя или `nil`-функция — `health.ErrInvalidParam`: ошибка wiring видна на старте, а не в первом ответе 503.
+
+**Порт.**
+
+```go
+type Config struct {
+	Addr    string        // :8060
+	Timeout time.Duration // 5s
+}
+
+func New(cfg Config, checker Checker) (*Port, error) // пустой Addr, Timeout <= 0, nil-Checker — ErrInvalidParam
+func (p *Port) Start(ctx context.Context) error
+func (p *Port) Stop(ctx context.Context) error
+```
+
+- `Port` реализует `port.BasePort` и подключается через `WithPort`, как остальные порты: `BaseApplication` стартует и останавливает его вместе с бизнес-портами.
+- Отдельный `http.Server` на `Config.Addr`; таймауты сервера равны `Config.Timeout`, как в `port/http`. Роутер — стандартный `http.ServeMux` с двумя шаблонами, `GET /health/live` и `GET /health/ready`: иной метод — 405, иной путь — 404.
+- `GET /health/live` — 200 и `{"status":"ok"}`; отвечает сам порт, `Checker` не вызывается.
+- `GET /health/ready` — `checker.Ready(ctx)` под одним контекстом с бюджетом `Config.Timeout / 2`: пустой список — 200 и `{"status":"ok"}`, непустой — 503 и `{"status":"degraded","dependencies":[…]}` в порядке объявления проверок. Оба ответа — с `Content-Type: application/json`. Бюджет вдвое меньше `WriteTimeout` сервера, чтобы ответ 503 успел записаться и при зависшей проверке.
+- Рендер тел — неэкспортируемый внутри пакета; `httpx` не меняется.
+- Без middleware: проба отвечает без токена и не создаёт спан трассировки. Обработчик не логирует: проба приходит каждые 10 секунд и повторяла бы в лог то, что видно в ответе и в статусе контейнера.
+
+**Подключение сервиса** — одинаково во всех четырёх `pkg/application`: один порт на сервис, независимо от числа бизнес-портов.
+
+```go
+checker, err := health.NewChecker(health.Check{Name: "postgres", Check: storage.Ready}, …)
+healthPort, err := health.New(health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()}, checker)
+baseApp.WithPort(healthPort)
+```
+
+**Конфигурация** — одинаковые ключи в четырёх `deployment/*.yaml`: `<корень>.health.port: :8060`, `<корень>.health.timeout: 5s`; геттеры `GetHealthPort`, `GetHealthTimeout` в `internal/adapter/config` каждого сервиса, по образцу `GetPublicPort` и `GetPublicTimeout` остальных сервисов.
+
+**Что видно снаружи.**
+
+| Где | Адрес |
+|---|---|
+| сеть compose — для проверок зависимостей | `auth_app:8060`, `question_app:8060`, `reporting_app:8060`, `notificationhub_app:8060` |
+| хост, только loopback — L2-тесты и ручная проверка | `127.0.0.1:8060` — auth, `:8061` — question, `:8062` — reporting, `:8063` — notificationhub |
+| `healthcheck` контейнера — одна строка для всех (D10) | `test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8060/health/ready"]`, `interval: 10s`, `timeout: 5s`, `retries: 3`, `start_period: 15s` |
+
+Бизнес-порты проверок состояния не отдают: `/health/*` на них — 404, как любой неизвестный путь.
+
+Альтернативы. (а) Проверки состояния на каждом бизнес-HTTP-порту обработчиком верхнего уровня — отвергнуто решением З1: notificationhub без HTTP-порта остаётся особым случаем, у auth и question проверки регистрируются на двух портах, пути приходится исключать из middleware. (б) Стандартная проверка здоровья gRPC (`grpc.health.v1`) — отвергнута, сравнение в таблице ниже. (в) Метод `Live` в `Checker` — отвергнут: по спеке живость не зависит от сервиса (слушатель ответил — процесс жив), единственная реализация возвращала бы `nil`. (г) `Ready` возвращает ошибку с именами недоступных — отвергнуто: нужен тип ошибки и приведение в порту; срез имён — тот же контракт без лишнего понятия.
+
+| Критерий | Порт состояния HTTP (решение) | Проверка здоровья gRPC |
+|---|---|---|
+| Новый слушатель | HTTP — у notificationhub, единственного без HTTP-порта | gRPC — у question, reporting и notificationhub: gRPC-порт есть только у auth |
+| Проба в контейнере | BusyBox `wget`, уже есть в alpine | gRPC-клиент: в alpine его нет, в каждый образ нужно класть `grpc-health-probe` |
+| Ответ готовности | `dependencies` — имена недоступных зависимостей | статус службы; имён зависимостей нет |
+| Проверка зависимостей | `GET /health/live` зависимости, обычный HTTP-клиент | `Health/Check`, gRPC-клиент; восстановление после простоя ограничено backoff переподключения grpc-go (до 120 с) |
+| Изменения в toolkit | один новый пакет | служба здоровья в `port/grpc`, `Health/Check` в клиентах, gRPC-порт в трёх сервисах |
 
 ### D7: readiness — проверки зависимостей
 
-- Сигнатура единая для всех проверок: `type ReadinessCheck func(ctx context.Context) error`; непустая ошибка означает «зависимость недоступна». Опция `httpport.WithReadinessCheck(name string, check ReadinessCheck) Option`: пустое имя или `nil`-проверка — ошибка `ErrInvalidParam` в `NewPort`.
-- Обработчик `/health/ready` выполняет проверки последовательно, в порядке регистрации, под одним контекстом с бюджетом `Config.Timeout / 2`. Все проверки выполняются: в ответ перечисляются все недоступные зависимости. Бюджет меньше `WriteTimeout` сервера (`Config.Timeout`), чтобы ответ 503 успел записаться и при зависшей проверке.
-- Обработчик не логирует: проба приходит каждые 10 секунд, повторяла бы в лог то, что уже видно в ответе и в статусе контейнера.
+Таблица — по wiring сервисов (Context). Имя в таблице — имя в ответе `/health/ready`.
 
 | Сервис | Имя | Проверка |
 |---|---|---|
 | auth | `postgres` | `(*postgres.Storage).Ready(ctx)` — `Pool.Ping` |
-| auth, question | `nats` | `(*publisher.Publisher).Ready(ctx)` — соединение установлено |
+| auth | `nats` | `(*publisher.Publisher).Ready(ctx)` — соединение установлено |
 | question | `postgres` | `(*postgres.Storage).Ready(ctx)` |
-| question | `auth` | `(*authclient.AuthClient).Ready(ctx)` — D8 |
+| question | `nats` | `(*publisher.Publisher).Ready(ctx)` |
+| question | `auth` | зонд живости `auth_app:8060` (D8) |
 | reporting | `nats` | `(*natsport.Port).Ready(ctx)` — соединение потребителя установлено |
-| reporting | `auth` | `(*authclient.AuthClient).Ready(ctx)` |
-| reporting | `question` | `(*questionclient.Client).Ready(ctx)` — `GET {basePath}/health/live`, успех при 200 |
+| reporting | `auth` | зонд живости `auth_app:8060` |
+| reporting | `question` | зонд живости `question_app:8060` |
 | notificationhub | `nats` | `(*natsport.Port).Ready(ctx)` |
 
-- Проверки добавляются на конкретных типах: `Ready(ctx) error` у `(*postgres.Storage)` в auth и question, у `publisher.Publisher` (хранит `*nats.Conn` дополнительно к `JetStreamContext`), у `port/nats.Port`. Интерфейсы cases (`Storage`, `SessionStorage`) не расширяются: у cases нет потребности в `Ping`.
-- Wiring держит конкретные адаптеры и передаёт методы как значения: один и тот же набор проверок регистрируется на каждом HTTP-порте сервиса. Пересылающие `Ready` появляются в адаптерах `question/.../introspector/auth_service`, `reporting/.../auth_service`, `reporting/.../question_service` — wiring работает с их типами.
-- Сервисная зависимость проверяется по живости, а не по готовности: отказ базы question не делает reporting неготовым (сценарий «Отказ зависимости не распространяется каскадом»).
-- В reporting есть два NATS-соединения — порта потребителя и публикатора; проверяется соединение потребителя: оба ведут к одному серверу и рвутся одновременно.
+- `Ready(ctx) error` появляется на конкретных типах: у `(*postgres.Storage)` в auth и question, у `publisher.Publisher` (хранит `*nats.Conn` дополнительно к `JetStreamContext`), у `port/nats.Port`. Интерфейсы cases (`Storage`, `SessionStorage`) не расширяются: у cases нет потребности в `Ping`.
+- Wiring держит конкретные адаптеры и передаёт их методы как `Check`.
+- В reporting два NATS-соединения — порта потребителя и публикатора; проверяется соединение потребителя: оба ведут к одному серверу и рвутся одновременно.
 
-Альтернативы. (а) Проверять соединения методами без контекста (`Ready() error`) — отвергнуто: для PostgreSQL нужен `Ping(ctx)`, в wiring появились бы обёртки ради единой сигнатуры. (б) Параллельный запуск проверок — отвергнуто: три-четыре дешёвые проверки не оправдывают горутины и сборку результатов. (в) Проверять готовность зависимости (её `/health/ready`) — отвергнуто: отказ одной базы объявил бы неготовными все сервисы цепочки. (г) Добавить `Ping` в интерфейсы `Storage` cases — отвергнуто: слой случаев использования не знает о проверках состояния. (д) Записывать Warn при недоступной зависимости — отвергнуто: поток записей с частотой пробы; гигиена логов — `unify-config-observability`.
+Альтернативы. (а) Проверять соединения методами без контекста (`Ready() error`) — отвергнуто: для PostgreSQL нужен `Ping(ctx)`. (б) Параллельный запуск проверок — отвергнут: две-три дешёвые проверки не оправдывают горутины и сборку результатов. (в) Проверять готовность зависимости (её `/health/ready`) — отвергнуто: отказ одной базы объявил бы неготовными все сервисы цепочки (D8). (г) Добавить `Ping` в интерфейсы `Storage` cases — отвергнуто: слой случаев использования не знает о проверках состояния. (д) Записывать Warn при недоступной зависимости — отвергнуто: поток записей с частотой проб; гигиена логов — `unify-config-observability`.
 
-### D8: проверка gRPC-зависимости и значения по умолчанию клиента
+### D8: сервисная зависимость — по живости через её порт состояния
 
-- `toolkit/pkg/port/grpc`: сервер собирается в неэкспортируемом `(*Port).newServer() *grpc.Server`, который применяет опции, регистрирует `grpc_health_v1` (`health.NewServer()` с `SetServingStatus("", SERVING)`) и затем службы приложения; `Start` использует его. Новых модулей нет — пакет `google.golang.org/grpc/health` входит в уже подключённый grpc.
-- `toolkit/pkg/auth/client`: `(*AuthClient).Ready(ctx)` выполняет `Health/Check` с пустым именем службы; ошибка RPC заворачивается в новый sentinel `ErrInternal` (`pkg/errors`).
-- `study_platform-ao3`: `New` всегда подставляет insecure credentials и интерцептор трассировки, опции вызывающего применяются после и перекрывают одноимённые. В production ни один вызов не передаёт опций, поведение сервисов не меняется; в тестах с bufconn достаточно передать диалер.
-- Поглощение `ao3` в этот change обосновано: правка в том же файле и на том же шве, что `Ready`; отдельный fast-track конфликтовал бы с kkk.2 по строкам.
+- Зонд живости в `port/health`: `NewLiveProbe(addr string) func(ctx context.Context) error` — `GET http://<addr>/health/live`, успех при коде 200; любой иной исход — ошибка с sentinel `health.ErrDependencyUnavailable`. Один запрос, без повторов; таймаут — из контекста проверки.
+- Адреса — три новых ключа рядом с адресами тех же зависимостей: `question.auth_service.health_address: "auth_app:8060"`, `reporting.auth_service.health_address: "auth_app:8060"`, `reporting.question_service.health_address: "question_app:8060"`. Геттеры: `GetAuthHealthAddress` в question и reporting, `GetQuestionHealthAddress` в reporting.
+- Зависимость проверяется по живости, а не по готовности: отказ базы question не делает reporting неготовым (сценарий «Отказ зависимости не распространяется каскадом»). Живость — единственное, что зависимый сервис вправе требовать от соседа: чужая готовность — не его дело.
+- Клиенты toolkit (`auth/client`, `question/client`) и адаптеры `auth_service`, `question_service` не меняются: проверка идёт мимо бизнес-клиента, отдельным зондом.
 
-Альтернатива: проверять transport через `ClientConn.GetState()` — отвергнута: до первого RPC соединение в состоянии `Idle`, потребовалось бы управлять подключением; health-проверка стандартна и не требует нового протокола в `auth.proto`.
+Альтернативы. (а) `Ready` у `authclient.AuthClient` через `Health/Check` — отвергнуто вместе с gRPC-проверкой (D6). (б) `Ready` у `questionclient.Client` и пересылающие `Ready` в адаптерах `auth_service`, `question_service` — отвергнуто: бизнес-клиент знает другой адрес (gRPC `:8091`, приватный HTTP `:8081`), ему пришлось бы хранить второй адрес ради проверки; зонд по адресу из конфига — одна функция на три места.
 
-### D9: порт проверок состояния notificationhub
+### D9: базовые образы — закреплённые теги
 
-- У notificationhub нет HTTP-порта. Wiring создаёт `httpport.Port` без бизнес-маршрутов, с проверкой `nats`, и добавляет его в `BaseApplication` отдельным портом.
-- Ключи в `deployment/notificationhub.yaml` по образцу остальных сервисов: `notificationhub.http.health.port: :8060`, `notificationhub.http.health.timeout: 5s`; геттеры `GetHealthPort`, `GetHealthTimeout` в `notificationhub/internal/adapter/config`.
-- В compose порт публикуется только на `127.0.0.1:8060` хоста — для L2-тестов и ручной проверки; в сеть стенда — как все остальные.
+- `dockerfile`: `golang:1.27-alpine` → `golang:1.27.5-alpine`; четыре `FROM alpine:latest` (стадии `question`, `auth`, `notificationhub`, `reporting`) → `alpine:3.25.0`. `toolkit/nats/migrations/dockerfile`: те же два тега. В обоих dockerfile теги одинаковы.
+- Значения — версии образов, вытянутых при проектировании: `alpine:latest` отдаёт `3.25.0`, `golang:1.27-alpine` — `go1.27.5`; версия Go совпадает с `go 1.27` в `go.mod`.
+- `AGENTS.md`: порядок обновления — базовые образы закреплены конкретными версиями и обновляются периодически, как остальные зависимости: одной правкой в обоих dockerfile, `latest` не используется; после обновления `task services:build`, L1 и L2 зелёные.
 
-Альтернативы. (а) Процессный `healthcheck` (`pidof`) без HTTP — отвергнут: единственный сервис без наблюдаемой готовности, особый случай в compose и в спеке. (б) Полноценный публичный HTTP-порт notificationhub — отвергнут: у сервиса нет HTTP-контракта; слушатель только для проверок состояния не даёт новой поверхности.
+Непривилегированный пользователь в образах — вне change (`study_platform-mp3`).
+
+Альтернативы. (а) Digest вместо тега — отвергнуто: непрозрачное значение при том же эффекте; уровень закрепления как у `postgres:16` и `nats:2.11.7`. (б) Оставить плавающие теги — отвергнуто решением З4.
 
 ### D10: оркестрация — миграции, healthcheck, taskfile, CI
 
 **Compose.**
 
 - Сервис `postgres-migrate`: образ `migrate/migrate:v4.17.1` (entrypoint образа — `migrate`), `depends_on: postgres: service_healthy`, каталоги миграций монтируются read-only, `entrypoint` заменяется на `/bin/sh -c`, команда применяет наборы в порядке taskfile — question (`x-migrations-table=kvs_migrations`), затем auth (`x-migrations-table=auth_migrations`); хост в DSN — `postgres:5432`; `restart: "no"`; профили `services`, `l1`, `l2`.
-- `question_app` и `auth_app` получают `depends_on: postgres-migrate: condition: service_completed_successfully`. reporting и notificationhub базу не используют и от мигратора не зависят.
+- `question_app` и `auth_app` получают `depends_on: postgres-migrate: condition: service_completed_successfully` — по образцу уже существующей зависимости `question_app`, `notificationhub_app`, `reporting_app` от `nats-migrations`. reporting и notificationhub базу не используют и от мигратора не зависят.
 - `auth_app` дополнительно получает `depends_on: nats: service_healthy`: сервис соединяется с NATS при старте и без этого перезапускается рестарт-политикой до готовности брокера.
-- `healthcheck` четырёх приложений: `wget -q -O /dev/null http://127.0.0.1:<порт>/health/ready`, `interval: 10s`, `timeout: 5s`, `retries: 3`, `start_period: 15s`; порты — 8090 (auth), 8080 (question), 8070 (reporting), 8060 (notificationhub). Проверено на игрушечном стенде (Compose v5.6.1): упавший одноразовый сервис даёт ненулевой код `up --wait` даже без зависимых; зависимый не стартует; `healthcheck` без `start_period` успевает объявить приложение unhealthy во время старта.
+- `healthcheck` четырёх приложений — одинаковая строка, адрес `127.0.0.1:8060` внутри контейнера (D6). Порт состояния публикуется на хост только на loopback: `127.0.0.1:8060:8060` (auth), `127.0.0.1:8061:8060` (question), `127.0.0.1:8062:8060` (reporting), `127.0.0.1:8063:8060` (notificationhub).
+
+**Команды поднятия.** Форма зависит от профиля. В `services` и `l2` есть приложения, зависящие от обоих одноразовых сервисов (`nats-migrations` — три приложения, `postgres-migrate` — `auth_app`, `question_app`), поэтому один `up --wait` и держит порядок, и ждёт готовности. В `l1` приложений нет: там `up --wait` получает список инфраструктуры, а миграторы запускаются отдельными `run --rm` (правило Compose — в Context). Все строки проверены на реальном стенде с образами стенда, реальным NATS-мигратором, `migrate/migrate:v4.17.1` и каталогами миграций проекта (Compose v5.6.1).
+
+| Профиль | Команда | Успех | Отказ |
+|---|---|---|---|
+| `l1` | `docker compose --profile l1 up -d --wait --wait-timeout 120 postgres nats jaeger` | 0 | 1: инфраструктура не стала здоровой за 120 с |
+| `l1` | `docker compose --profile l1 run --rm nats-migrations` | 0 | код выхода мигратора; `run` сам ждёт `service_healthy` у `nats` |
+| `l1` | `docker compose --profile l1 run --rm postgres-migrate` | 0: на свежей базе применены все версии, повторно — 0 `no change` | 1, в том числе при dirty-версии (`Dirty database`); `run` сам ждёт `service_healthy` у `postgres` |
+| `services`, `l2` | `docker compose --profile <профиль> up -d --wait --wait-timeout 120` | 0: свежий стенд и повторный запуск; мигратор завершился до старта приложений | 1: мигратор завершился с ошибкой — `didn't complete successfully: exit 1`, мигратор `Exited (1)`, `auth_app` и `question_app` не запущены (на свежем стенде — `Created`); или приложение не стало healthy за `start_period + interval × retries` (никогда не готовое приложение — 1 за 47 с) |
+
+Task останавливается на первой команде с ненулевым кодом, поэтому в `l1_test` тесты не запускаются на стенде с неприменёнными миграциями, а `services:run` не возвращает управление на неготовом стенде.
+
+**Отказная ветка миграций** (проверка в задаче 7.2, ручная). Форма «dirty → `down` без `-v` → `up --wait`» на этом compose невоспроизводима: у `postgres` нет именованного тома, `down` отдаёт новую пустую базу, мигратор применяет всё заново с кодом 0. Рабочая форма на профиле с приложениями (`services` или `l2`) без пересоздания контейнера `postgres`: `stop` зависимых приложений → пометить версию dirty (`update kvs_migrations set dirty = true` — таблица набора question; у auth своя, `auth_migrations`) → `up --wait` → код 1, мигратор `Exited (1)`, `auth_app` и `question_app` не запущены → снять dirty → `up --wait` → код 0.
 
 **taskfile.**
 
-- `services:run`, `services:restart`, `l1_test`, `l2_test`: `docker compose … up -d --wait --wait-timeout 120` вместо `up -d` с последующим `task postgres:migrate:up`. Задачи `postgres:migrate:*` остаются для запуска миграций на хосте без compose.
+- `services:run`, `services:restart`: `down -v` → (`services:build` в `run`) → `up -d --wait --wait-timeout 120`. Вызов `task postgres:migrate:up` убирается.
+- `l1_test`: `down -v` → три команды профиля `l1` из таблицы по порядку → тесты → `down -v`.
+- `l2_test`: `down -v` → `services:build` → `up -d --wait --wait-timeout 120` → тесты → `down -v`.
+- Задачи `postgres:migrate:*` и `nats:migrate:up` остаются для запуска миграций на хосте без compose.
 - Алиасы: `grpc:generate` → `aliases: [proto]`, `swag_gen` → `aliases: [swagger]` — имена, на которые ссылается `AGENTS.md:132`.
 
 **CI.**
 
-- Job `test-l2`: `docker compose --profile l2 up -d --wait --wait-timeout 120`, вызов `task postgres:migrate:up` убирается. Шаг `Install migrate` в `setup-environment` удаляется: ни один job не вызывает мигратор на хосте. Правка CI — отдельный коммит.
+- Job `test-l2`: `docker compose --profile l2 down -v` → `up -d --wait --wait-timeout 120`; вызов `task postgres:migrate:up` убирается. Job `test-l1` не меняется: он вызывает `task l1_test` и получает исправные команды из taskfile.
+- Шаг `Install migrate` в `setup-environment` удаляется: ни один job не вызывает мигратор на хосте. Правка CI — отдельный коммит.
 
-Альтернативы. (а) Два сервиса миграций (question, auth) без оболочки — отвергнуто: вдвое больше yaml ради того же порядка. (б) `down` в compose-миграторе — не добавляется: откат остаётся задачей taskfile (`study_platform-87l` — про мигратор NATS). (в) `depends_on` приложений друг на друга (`question_app` → `auth_app`) — не добавляется: готовность question сама отражает доступность auth, а зависимость контейнеров усложнила бы перезапуски.
+Альтернативы. (а) В `l1` один `up --wait` без списка сервисов — отвергнуто: код 1 в трёх прогонах из трёх (Context). (б) Оставить в `l1` один `up --wait`, снабдив миграторы зависимостью от инфраструктуры, — не помогает: ошибку ожидания вызывает сам факт завершения одноразового сервиса, на который никто не ссылается через `service_completed_successfully`, а в `l1` ссылаться некому. (в) Два сервиса миграций (question, auth) без оболочки — отвергнуто: вдвое больше yaml ради того же порядка. (г) `down` в compose-миграторе — не добавляется: откат остаётся задачей taskfile (`study_platform-87l` — про мигратор NATS). (д) `depends_on` приложений друг на друга (`question_app` → `auth_app`) — не добавляется: готовность question сама отражает доступность auth, а зависимость контейнеров усложнила бы перезапуски. (е) Проверять отказную ветку миграций автоматическим L2-тестом — отвергнуто: потребовал бы пересоздания стенда внутри прогона.
 
 ### D11: документация и ADR
 
 | Файл | Что меняется | Задача |
 |---|---|---|
-| `AGENTS.md` | убирается «Known debt: `uuid` …» (строка 146); правило импортов дополняется изоляцией `port`/`adapter` (З3); строка про coverage заменяется на измеренное состояние и ссылку на `harden-tests`; в Architecture добавляется одна строка о проверках состояния | 2.6, 6.1 |
-| `readme.md` | Go 1.27 вместо 1.25 (строка 83); раздел «Тестирование»: L1 — контейнеры PostgreSQL и NATS, миграции применяет сервис compose; «Быстрый старт»: стенд ждёт готовности, адреса проверок состояния; снята пометка «(в разработке)» с CQRS (строка 121) | 6.2 |
+| `AGENTS.md` | убирается «Known debt: `uuid` …» (строка 146); правило импортов дополняется изоляцией `port`/`adapter` (З3); строка про coverage (159) заменяется одним предложением без чисел: coverage не гейтируется и ниже 100%, измеряется `go test -cover ./...` (гейт и измеренное состояние — `harden-tests`); в Architecture — одна строка о порте состояния; рядом с правилом о новых зависимостях — порядок обновления базовых образов (D9) | 2.6, 6.1 |
+| `readme.md` | Go 1.27 вместо 1.25 (строка 83); раздел «Тестирование»: L1 — контейнеры PostgreSQL и NATS, миграции применяют сервисы compose; «Быстрый старт»: стенд ждёт готовности, адреса порта состояния четырёх сервисов | 6.2 |
 | `CLAUDE.md` | удаляются заглушки `_Add …_` (строки 65–81); файл остаётся указателем на `AGENTS.md` | 6.3 |
-| `question/docs/DEVELOPMENT.md` | установка `mockgen` (строка 25) | 1.4 |
-| `question/docs/DEPLOYMENT.md` | раздел «Health Check» (строки 323–331): вместо `curl …/kvs/v1/topics` — `/health/live`, `/health/ready` | 5.8 |
-| `docs/adr/service-health.md` (новый, каталог создаётся этим файлом) | контекст, решение (D6–D9, healthcheck по готовности), последствия | 4.8 |
+| `question/docs/DEVELOPMENT.md` | установка `golangci-lint` по пути v2 (строка 19: путь без `/v2` — ветка v1, она не читает конфиг `version: "2"`); установка `mockgen` (строка 25) | 1.4 |
+| `question/docs/DEPLOYMENT.md` | раздел «Health Check» (строки 323–331): вместо `curl …/kvs/v1/topics` — `/health/live`, `/health/ready` порта состояния | 5.8 |
+| `docs/adr/service-health.md` (новый, каталог создаётся этим файлом) | контекст, решение (D6–D8, healthcheck по готовности), последствия | 4.5 |
 
-ADR один — по проверкам состояния: это решение уровня системы, которому обязаны следовать новые сервисы. Правила depguard живут в `AGENTS.md` (дублировать их в ADR не нужно), замена библиотеки моков и миграции в compose — решения о зависимостях и среде разработки, фиксируются здесь.
+Числа coverage в `AGENTS.md` не появляются: файл правил, и его меняет уже этот change (`Ready` в адаптерах) и каждая следующая задача эпика. Измеренное состояние остаётся в bd.
+
+ADR один — по порту состояния: это решение уровня системы, которому обязаны следовать новые сервисы. Правила depguard живут в `AGENTS.md` (дублировать их в ADR не нужно), замена библиотеки моков, миграции в compose и закрепление тегов образов — решения о зависимостях и среде разработки, фиксируются здесь.
+
+Перекрёстные ссылки на соседние changes (правки в них — вне этого change):
+
+- `unify-contracts/specs/auth-http-access/spec.md:85–92` «Health-эндпоинты без аутентификации» повторяет Liveness `service-health` (без аутентификации) — при планировании `study_platform-kkk.3` снимается как дубль.
+- `readme.md:121` — пометка «(в разработке)» у CQRS для Reporting не снимается: ложность пометки не показана, раздел «Планы» целиком — `rewrite-docs`.
 
 Полная замена остальных разделов документации — `rewrite-docs`.
 
@@ -272,85 +366,82 @@ ADR один — по проверкам состояния: это решени
 
 | Требование / сценарий | Решение | Задачи |
 |---|---|---|
-| SH «Liveness»: «Процесс запущен», «Зависимость недоступна» | D6 | 4.1, 4.2, 5.1–5.3, 5.5, 6.2 |
-| SH «Liveness»: «Бизнес-маршруты остаются защищены» | D6 (обработчик верхнего уровня) | 4.1, 4.2 |
-| SH «Readiness»: «Все проверки успешны», «Часть зависимостей недоступна», «Проверка не завершается в срок» | D7 (бюджет, сбор имён) | 4.1, 4.2 |
-| SH «Readiness»: «База данных недоступна», «Брокер недоступен», «Сервис-зависимость не отвечает», «Зависимость восстановилась» | D7 (таблица проверок), D8, D9 | 4.1–4.7, 5.1–5.3 |
-| SH «Состав проверок готовности»: «Отказ зависимости не распространяется каскадом» | D7 (живость зависимости) | 5.1, 5.2 |
-| SH «Проверка gRPC-зависимости»: оба сценария | D8 | 4.1, 4.5 |
-| SH «Оркестрация использует готовность»: «Старт стенда», «Контейнер приложения unhealthy» | D10 (healthcheck, `--wait`) | 5.1, 5.5, 5.6, 7.1 |
-| SH «Миграции до старта приложений» | D10 (сервис `postgres-migrate`, `depends_on`) | 5.1, 5.4, 7.2 |
+| SH «Порт проверок состояния»: «Бизнес-порт не отдаёт проверки состояния» | D6 (отдельный слушатель; бизнес-порты не меняются) | 5.1, 5.2 |
+| SH «Liveness»: «Процесс запущен», «Зависимость недоступна» | D6 | 4.1, 4.2, 5.1, 5.2, 5.4, 6.2 |
+| SH «Readiness»: «Все проверки успешны», «Часть зависимостей недоступна», «Проверка не завершается в срок» | D6 (бюджет), D7 (сбор имён) | 4.1, 4.2 |
+| SH «Readiness»: «База данных недоступна», «Брокер недоступна», «Зависимость восстановилась» | D7 (таблица проверок) | 4.1, 4.3, 4.4, 5.1, 5.2 |
+| SH «Readiness»: «Сервис-зависимость не отвечает»; SH «Состав проверок готовности»: «Отказ зависимости не распространяется каскадом» | D8 (зонд живости) | 4.1, 4.2, 5.1, 5.2 |
+| SH «Оркестрация использует готовность»: «Старт стенда», «Контейнер приложения unhealthy», «Приложение не становится готовым» | D10 (healthcheck, `--wait`) | 5.1, 5.4, 5.5, 7.1, 7.2 |
+| SH «Миграции до старта приложений»: оба сценария | D10 (сервис `postgres-migrate`, `depends_on`, `run --rm`) | 5.1, 5.3, 5.5, 5.6, 7.2 |
 | PR: depguard, границы слоёв | D1, D2 | 2.1–2.6 |
 | PR: моки | D3 | 1.1–1.4 |
-| PR: мёртвый код и ошибки | D4, D8 (`ao3`) | 3.1–3.4, 4.5 |
-| PR: переименования | D5 | 3.1, 3.3, 3.4 |
-| PR: документация и taskfile | D10 (алиасы), D11 | 2.6, 4.8, 5.6, 5.8, 6.1–6.4 |
+| PR: мёртвый код и ошибки | D4 | 3.1, 3.2, 3.5 |
+| PR: переименования | D5 | 3.3–3.5 |
+| PR: документация и taskfile | D10 (алиасы), D11 | 2.6, 4.5, 5.5, 5.8, 6.1–6.4 |
+| PR: базовые образы | D9 | 5.7, 6.1 |
 
 ## Границы слоёв
 
-Направление зависимостей не меняется: `entities` ← `cases` ← `ports` / `adapters`; wiring — в `pkg/application`. Проверки состояния — инфраструктура toolkit: домен и cases их не знают.
+Направление зависимостей не меняется: `entities` ← `cases` ← `ports` / `adapters`; wiring — в `pkg/application`. Порт состояния — инфраструктура toolkit: домен и cases его не знают.
 
 | Пакет | Слой | Изменение | Импорты |
 |---|---|---|---|
-| `toolkit/pkg/httpx` | toolkit | запись ответов состояния | stdlib |
-| `toolkit/pkg/port/http` | toolkit | `handler()`, `WithReadinessCheck` | без новых |
-| `toolkit/pkg/port/grpc` | toolkit | `newServer()`, служба здоровья | `google.golang.org/grpc/health`, `…/health/grpc_health_v1` (тот же модуль) |
+| `toolkit/pkg/port/health` (новый) | toolkit | `Checker`, `Check`, `NewChecker`, `Port`, `NewLiveProbe` | stdlib, `github.com/pkg/errors`; без chi и grpc |
 | `toolkit/pkg/port/nats`, `toolkit/pkg/broker/nats/publisher` | toolkit | `Ready` | без новых |
-| `toolkit/pkg/auth/client`, `toolkit/pkg/question/client` | toolkit | `Ready`, значения по умолчанию | `pkg/errors`, `…/health/grpc_health_v1` |
 | `auth/internal/adapter/storage/postgres`, `question/…/storage/postgres` | adapter | `Ready`; удаление мёртвого | как сегодня |
-| `question/…/introspector/auth_service`, `reporting/…/auth_service`, `reporting/…/question_service` | adapter | пересылающий `Ready` | без новых |
+| `*/internal/adapter/config` (четыре сервиса) | adapter | геттеры `health.port`, `health.timeout`; адреса состояния зависимостей (question, reporting) | без новых |
 | `auth/internal/adapter/introspector` | adapter | импорт интерфейса | `auth/internal/port` → `auth/internal/cases` |
 | `auth/internal/port/http/public`, `auth/internal/port/grpc/private` | port | тип параметра `WithFactory` | `auth/internal/cases` вместо `auth/internal/port` |
 | `auth/internal/cases` | cases | интерфейс `CommandFactory` | без новых |
 | `question/internal/adapter/storage/postgres` | adapter | удаление пустого импорта | без `port/http/public` |
 | `reporting/internal/entities` | entities | `ErrReportingServiceStopped` | без новых |
-| `notificationhub/internal/adapter/config` | adapter | геттеры порта проверок состояния | без новых |
-| `*/pkg/application` | wiring | регистрация проверок; порт notificationhub | конкретные адаптеры, toolkit |
+| `*/pkg/application` | wiring | порт состояния с проверками | `toolkit/pkg/port/health`, конкретные адаптеры |
 
-После D1 `adapter` больше не импортирует `port` ни в одном сервисе. Обобщения для двух и более сервисов (обработчики, `Ready` клиентов и портов) живут в `toolkit`; проверочные функции каждого сервиса — только в его wiring.
+Не меняются: `toolkit/pkg/port/http`, `toolkit/pkg/port/grpc`, `toolkit/pkg/httpx`, `toolkit/pkg/auth/client`, `toolkit/pkg/question/client`, адаптеры `auth_service` и `question_service` сервисов.
+
+После D1 `adapter` больше не импортирует `port` ни в одном сервисе. Обобщения для двух и более сервисов (порт состояния, зонд живости, `Ready` портов) живут в `toolkit`; список проверок конкретного сервиса — только в его wiring.
 
 ## Доменная модель
 
 Доменная модель не меняется: проверки состояния — свойство процесса и его соединений, а не предметной области. Касаются домена только удаления и переименования без изменения поведения:
 
-- **question, `Session` (машина состояний)**: инвариант «сессия сохраняется только в состояниях `active` и `completed`» прежде выражался недостижимой веткой записи `init state`; теперь `StoreSession` возвращает `ErrInvalidState` для остальных состояний. `InitSessionState` остаётся начальным состоянием сессии в памяти.
+- **question, `Session` (машина состояний)**: инвариант «сессия сохраняется только в состояниях `active` и `completed`» прежде выражался недостижимой веткой записи `init state`; теперь `StoreSession` возвращает `ErrInvalidState` для остальных состояний, и это фиксируется L1-тестом (раздел «Швы для тестов»). `InitSessionState` остаётся начальным состоянием сессии в памяти.
 - **question, `UserAnswer`**: `ErrUnprocessibleEntity` → `ErrUnprocessableEntity`, смысл и текст сообщения неизменны, кроме орфографии.
 - **reporting, `ReportingService`**: sentinel остановленного сервиса переезжает в `entities`; инвариант «операции после `Stop` возвращают ошибку» не меняется.
 - Удаляемые константы (`DefaultTopicTimeLimit`, `HTTPFormat`, `TitlePrefix`, `SessionFinishedEventType`, `auth` `DefaultTopicLimit`) не участвовали ни в одном инварианте.
 
 ## Модель ошибок
 
-Новые sentinel в `entities`: `reporting.ErrReportingServiceStopped` (перенос). Toolkit: `authclient.ErrInternal` (новый), остальные проверки используют существующие sentinel своих пакетов.
+Новые sentinel в `entities`: `reporting.ErrReportingServiceStopped` (перенос). Toolkit: `health.ErrInvalidParam`, `health.ErrDependencyUnavailable`, `natsport.ErrInternal` (новые); остальные проверки используют существующие sentinel своих пакетов.
 
 | Слой | Ошибка | Источник | Транспорт |
 |---|---|---|---|
-| toolkit | `httpport.ErrInvalidParam` | `WithReadinessCheck` с пустым именем или `nil`-проверкой | ошибка `NewPort` на старте |
-| adapter (auth, question) | `entities.ErrInternal` | `postgres.Storage.Ready`: `Ping` не прошёл | только факт ошибки → имя в `dependencies` |
+| toolkit | `health.ErrInvalidParam` | `health.New`: пустой `Addr`, `Timeout <= 0`, `nil`-`Checker`; `NewChecker`: пустое имя, `nil`-функция | ошибка wiring на старте |
+| toolkit | `health.ErrDependencyUnavailable` | зонд живости: код не 200 или запрос не прошёл | только факт ошибки → имя в `dependencies` |
+| adapter (auth, question) | `entities.ErrInternal` | `postgres.Storage.Ready`: `Ping` не прошёл | то же |
 | toolkit | `publisher.ErrInternal`, `natsport.ErrInternal` | `Ready`: соединение не установлено | то же |
-| toolkit | `authclient.ErrInternal`, `questionclient.ErrInternal` | `Ready`: health-check или HTTP-запрос не прошёл | то же |
-| toolkit | — | `/health/ready` при любой неуспешной проверке | 503 `{"status":"degraded","dependencies":[…]}` без текстов ошибок |
+| toolkit | — | `/health/ready` при непустом списке недоступных | 503 `{"status":"degraded","dependencies":[…]}` без текстов ошибок |
 | question | `entities.ErrInvalidState` | `StoreSession` для состояния вне `active`/`completed` | как раньше для ошибок хранилища |
 
 - Все обёртки — `github.com/pkg/errors` с сохранением цепочки. Тексты ошибок проверок наружу не отдаются и не логируются: ответ называет только зависимость.
-- Тела ответов проверок состояния — не единый HTTP-envelope (`{"status_code",…,"err_msg"}`): они описаны спекой `service-health` и при введении единого envelope (`unify-contracts`) остаются вне его.
+- Тела ответов порта состояния — не единый HTTP-envelope (`{"status_code",…,"err_msg"}`): они описаны спекой `service-health` и при введении единого envelope (`unify-contracts`) остаются вне его.
 
 ## Швы для тестов
 
-Существующие сигнатуры не меняются, если не указано иное. Скелет с `panic("not implemented")` нужен для новых сигнатур: `httpport.WithReadinessCheck`, `(*httpport.Port).handler`, `(*grpcport.Port).newServer`, `Ready` у `authclient.AuthClient`, `questionclient.Client`, `publisher.Publisher`, `natsport.Port`, обоих `postgres.Storage`. Остаточные скелеты ловит гейт оркестратора (`grep`).
+Существующие сигнатуры не меняются, если не указано иное. Скелет с `panic("not implemented")` нужен для новых сигнатур: `health.NewChecker`, `health.New`, `(*health.Port).handler`, `health.NewLiveProbe`, `Ready` у `publisher.Publisher`, `natsport.Port`, обоих `postgres.Storage`. Остаточные скелеты ловит гейт оркестратора (`grep`).
 
-**Изолированные (toolkit)**
+**Изолированные (toolkit, без инфраструктуры)**
 
 | Сценарий | Шов | Наблюдаемое |
 |---|---|---|
-| SH «Liveness»: «Процесс запущен»; «Все проверки успешны» | `package http`; `NewPort(Config{Addr: "127.0.0.1:0", Timeout: …}, WithReadinessCheck("postgres", ok))`; `p.handler()`; `httptest.NewRequest` + `httptest.NewRecorder` | 200, тело `{"status":"ok"}`, `Content-Type: application/json`; запрос без `Authorization` |
-| SH «Liveness»: «Бизнес-маршруты остаются защищены» | тот же шов; `WithMiddleware` с middleware, отвечающим 401 на всё; бизнес-маршрут через `WithRoutes` | `/health/live` — 200; бизнес-маршрут — 401. Тест зелёный до правки: охраняет то, что регистрация проверок не обходит middleware. Снимать нельзя |
-| SH «Readiness»: «База данных недоступна» и др. — под любым именем | `WithReadinessCheck("postgres", failing)`, `("nats", ok)` | 503, тело `{"status":"degraded","dependencies":["postgres"]}` |
-| SH «Readiness»: «Часть зависимостей недоступна» | три проверки, две падают | `dependencies` перечисляет ровно две, в порядке регистрации |
+| SH «Liveness»: «Процесс запущен»; SH «Readiness»: «Все проверки успешны» | `package health`; `New(Config{Addr: "127.0.0.1:0", Timeout: …}, NewChecker())`; `p.handler()`; `httptest.NewRequest` + `httptest.NewRecorder` | `/health/live` и `/health/ready` — 200, тело `{"status":"ok"}`, `Content-Type: application/json`; запрос без `Authorization` |
+| SH «Liveness»: «Зависимость недоступна» (уровень порта) | `NewChecker(Check{Name: "postgres", Check: failing})` | `/health/live` — 200: liveness проверки не запускает |
+| SH «Readiness»: «База данных недоступна» и др. — под любым именем | `Check{"postgres", failing}`, `Check{"nats", ok}` | 503, тело `{"status":"degraded","dependencies":["postgres"]}` |
+| SH «Readiness»: «Часть зависимостей недоступна» | три проверки, две падают | `dependencies` перечисляет ровно две, в порядке объявления |
 | SH «Readiness»: «Проверка не завершается в срок» | `Timeout: 200ms`; проверка ждёт `<-ctx.Done()` и возвращает `ctx.Err()` | 503 с именем зависимости, ответ получен раньше 200 мс |
-| SH «Liveness»: «Зависимость недоступна» (уровень обработчика) | `/health/live` при падающей проверке | 200: liveness проверки не запускает |
-| SH «Проверка gRPC-зависимости»: «gRPC-порт запущен» | `package grpc`; `NewPort(Config{Addr: "127.0.0.1:0"}, WithRegister(заглушка)); p.newServer()`; `bufconn.Listen`; клиент `grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(…), grpc.WithTransportCredentials(insecure.NewCredentials()))` | `Health/Check` → `SERVING`; зарегистрированная служба доступна |
-| SH «Проверка gRPC-зависимости»: оба сценария, и `ao3` | `authclient.New("passthrough:///bufnet", grpc.WithContextDialer(…))` — без credentials; три состояния сервера на bufconn: с зарегистрированной службой здоровья; слушатель закрыт (сервис остановлен); служба здоровья не зарегистрирована | первое — `nil`; два других — ошибка, `errors.Is` до `authclient.ErrInternal`. Успех без переданных credentials доказывает `ao3` |
-| SH «Readiness»: зависимость `question` | `questionclient.New(httptest.Server(…).URL)` | 200 — `nil`; 503 и закрытый сервер — ошибка, `errors.Is` до `questionclient.ErrInternal` |
+| Иной метод, иной путь | `POST /health/live`; `GET /other` | 405; 404 |
+| Зонд живости (D8) | `NewLiveProbe(httptest.Server(…).URL)`; сервер закрыт | 200 — `nil`; 503 и закрытый сервер — ошибка, `errors.Is` до `health.ErrDependencyUnavailable` |
+| Ошибки конфигурации | `New` с пустым `Addr`, с `nil`-`Checker`; `NewChecker` с пустым именем | `errors.Is` до `health.ErrInvalidParam` |
 | `natsport.Port.Ready` до `Start` | `NewPort(cfg, WithHandler(…))` без инфраструктуры | ошибка |
 
 **L1 (`KVS_TEST_L1`, стенд: `TEST_PG_CONN`, `TEST_NATS_CONN`)**
@@ -358,27 +449,34 @@ ADR один — по проверкам состояния: это решени
 | Сценарий | Шов | Наблюдаемое |
 |---|---|---|
 | SH «Readiness»: `postgres` | auth и question: `makeDB(t)`; `Ready(ctx)`; затем `Close()` и снова `Ready` | `nil`; после закрытия пула — ошибка |
-| SH «Readiness»: `nats` (публикатор) | `package publisher`; `NewPublisher(natsUrl)`; изнутри пакета: `&Publisher{conn: nc}` с соединением, закрытым через `nc.Close()` | `nil`; закрытое соединение — ошибка |
+| SH «Readiness»: `nats` (публикатор) | `package publisher`; `NewPublisher(natsUrl)`; изнутри пакета: `Publisher` с живым `*nats.Conn` и с соединением, закрытым через `nc.Close()` | `nil`; закрытое соединение — ошибка |
 | SH «Readiness»: `nats` (порт потребителя) | `package nats` (`toolkit/pkg/port/nats`); `&Port{nc: nc}` с живым и закрытым соединением | `nil`; ошибка |
+| Инвариант `StoreSession` (D4) | `package postgres` (question): `StoreSession` для сессии в `InitState` | `errors.Is` до `entities.ErrInvalidState`; красный до удаления ветки, зелёный после |
 
-**L2 (`KVS_TEST_L2`, `test/l2/health_l2_test.go`)** — выполняются на хосте стенда, docker доступен, тесты последовательные. Адреса: auth `http://localhost:8090`, question `http://localhost:8080` и `http://localhost:8081`, reporting `http://localhost:8070`, notificationhub `http://localhost:8060`. Управление зависимостью — `docker compose --profile l2 stop|start <сервис>` с рабочим каталогом — корнем репозитория (иначе compose возьмёт другое имя проекта); восстановление — в `t.Cleanup`. Учётные данные не нужны.
+**L2 (`KVS_TEST_L2`, `test/l2/health_l2_test.go`)** — выполняются на хосте стенда, docker доступен. Адреса портов состояния: auth `http://localhost:8060`, question `http://localhost:8061`, reporting `http://localhost:8062`, notificationhub `http://localhost:8063`. Управление зависимостью — `docker compose --profile l2 stop|start <сервис>` с рабочим каталогом — корнем репозитория (иначе compose возьмёт другое имя проекта); восстановление — в `t.Cleanup`. Учётные данные не нужны.
+
+Условия, без которых таблица ненадёжна:
+
+- **Без `t.Parallel()`, включая подтесты.** В `test/l2` 18 из 22 тестов верхнего уровня параллельны (Context). Останавливающие контейнеры тесты безопасны, только пока последовательны: Go доигрывает последовательные тесты верхнего уровня до конца, прежде чем продолжить приостановленные параллельные; `t.Parallel()` в health-тесте — преобладающий стиль каталога — остановил бы контейнеры под идущими параллельными тестами. Параллельность существующих тестов не снимается. Проверка условия — в задаче 5.1: `grep -c 't.Parallel()' test/l2/health_l2_test.go` — 0.
+- **Стенд поднят одним `up`.** Повторный `up` перезапускает мигратор при работающих приложениях и переворачивает отметки времени, от которых зависит проверка порядка. `task l2_test` и CI начинают с `down -v` — условие выполнено.
 
 | Сценарий | Действие | Наблюдаемое |
 |---|---|---|
-| SH «Liveness»: «Процесс запущен»; «Readiness»: «Все проверки успешны» | без подготовки | пять адресов: 200 и тела по спеке |
-| SH «Readiness»: «База данных недоступна»; «Отказ зависимости не распространяется каскадом» | `stop postgres` | auth, question — 503 с `postgres`; reporting — 200. После `start postgres` — 200 везде («Зависимость восстановилась») |
-| SH «Readiness»: «Брокер недоступен»; SH «Liveness»: «Зависимость недоступна» | `stop nats` | все четыре сервиса: `/health/ready` — 503 с `nats`, `/health/live` — 200 |
-| SH «Оркестрация»: «Контейнер приложения unhealthy» | в том же тесте: `docker inspect --format '{{.State.Health.Status}}'` контейнера `auth_app` | `unhealthy` за ограниченное время (не более 60 с), контейнер запущен |
-| SH «Readiness»: «Сервис-зависимость не отвечает» | `stop auth_app`; `stop question_app` | question, reporting — 503 с `auth`; reporting — 503 с `question` |
-| SH «Оркестрация»: «Старт стенда»; «Миграции применены до старта приложений» | без подготовки: `docker inspect` контейнеров | четыре приложения `healthy`; `State.ExitCode == 0` у `postgres-migrate`; его `State.FinishedAt` не позже `State.StartedAt` `auth_app` и `question_app` |
+| SH «Порт проверок состояния»: «Бизнес-порт не отдаёт проверки состояния» | `GET /health/live` без авторизации на бизнес-портах: auth `:8090`, question `:8080` и `:8081`, reporting `:8070` | 404 |
+| SH «Liveness»: «Процесс запущен»; SH «Readiness»: «Все проверки успешны» | без подготовки | четыре адреса: 200 и тела по спеке |
+| SH «Readiness»: «База данных недоступна», «Зависимость восстановилась»; SH «Состав проверок готовности»: «Отказ зависимости не распространяется каскадом» | `stop postgres` | auth, question — 503 с `postgres`; reporting, notificationhub — 200: у question `/health/live` при этом 200. После `start postgres` — 200 везде |
+| SH «Readiness»: «Брокер недоступна»; SH «Liveness»: «Зависимость недоступна» | `stop nats` | все четыре сервиса: `/health/ready` — 503 с `nats`, `/health/live` — 200 |
+| SH «Readiness»: «Сервис-зависимость не отвечает» | `stop auth_app`; отдельно `stop question_app` | question, reporting — 503 с `auth`; reporting — 503 с `question` |
+| SH «Оркестрация»: «Контейнер приложения unhealthy» | в том же тесте с `stop nats`: `docker inspect --format '{{.State.Health.Status}}'` контейнера `auth_app` | `unhealthy` за ограниченное время (не более 60 с), контейнер запущен |
+| SH «Оркестрация»: «Старт стенда»; SH «Миграции до старта приложений»: «Миграции применены до старта приложений» | без подготовки: `docker inspect` контейнеров | четыре приложения `healthy`; `State.ExitCode == 0` у `postgres-migrate`; его `State.FinishedAt` не позже `State.StartedAt` `auth_app` и `question_app` |
 
 - Ожидание состояний — поллинг с дедлайном (30 с на деградацию, 60 с на восстановление), без фиксированных `sleep`.
-- Тест «Старт стенда» и проверки `question`/`auth`-зависимостей красные до wiring: `/health/*` отвечает 404.
-- Пересылающие `Ready` адаптеров отдельными тестами не покрываются: одна строка делегирования, проводка проверяется L2.
-- `nats.event_timeout` и остальные удаления D4 тестов не имеют: удаляется то, что ни один тест не достигает. `TestStorage_GetSession` (L1, question) тестировщик правит: убирает запись и чтение сессии в состоянии `init state` (строки 87–92). После правки тест зелёный и до, и после удаления ветки — он не фиксирует новое поведение.
-- Сценарий «Миграции до старта приложений» при ошибке миграции автоматическим тестом не покрывается: потребовал бы пересоздания стенда внутри прогона. Проверяется командой в задаче 7.2 с записью результата.
+- Восстановление по сервисной зависимости ждёт только ответа `/health/live` зависимости: зонд делает один HTTP-запрос на пробу, без backoff переподключения.
+- Тест «Старт стенда» и проверки `question`/`auth`-зависимостей красные до wiring (задача 5.2): порты состояния не слушаются.
+- `nats.event_timeout` и остальные удаления D4 тестов не имеют: удаляется то, чего ни один тест не достигает. `TestStorage_GetSession` (L1, question) тестировщик правит в 3.1: убирает запись и чтение сессии в состоянии `init state` (строки 87–92); после правки тест зелёный и до, и после удаления ветки. Новое поведение `StoreSession` фиксирует отдельный тест (таблица L1).
+- Отказные сценарии оркестрации — «Миграции завершились ошибкой», «Приложение не становится готовым» — автоматическим тестом не покрываются: потребовали бы пересоздания стенда внутри прогона. Проверяются командами в задаче 7.2 с записью результата в bd.
 
-**Tooling** (depguard, моки, мигратор, taskfile, CI) — юнит-тестов нет: проверяется командами в задачах групп 1, 2, 5 и 7.
+**Tooling** (depguard, моки, мигратор, taskfile, CI, базовые образы) — юнит-тестов нет: проверяется командами в задачах групп 1, 2, 5 и 7.
 
 ## Паттерны
 
@@ -386,29 +484,34 @@ ADR один — по проверкам состояния: это решени
 
 | Паттерн | Применение |
 |---|---|
-| options | `httpport.WithReadinessCheck` — тот же приём, что `WithRoutes`, `WithMiddleware`; `CommandFactoryOption` — без изменений |
 | command, factory | auth: `CommandFactory` меняет пакет и видимость структуры, роль прежняя |
+| options | не вводится в порт состояния: `health.New` получает конфигурацию и `Checker` явными параметрами |
 | chain of responsibility | нотификаторы notificationhub — не затрагивается |
+
+Порт состояния подключается через существующий интерфейс `port.BasePort` — новых абстракций для этого не нужно.
 
 ADR — `docs/adr/service-health.md` (D11).
 
 ## Risks / Trade-offs
 
-- **Имена зависимостей видны без аутентификации** → проверка состояния отвечает без токена на каждом HTTP-порту, включая публикуемые compose на хост (как и прежде); имена родовые (`postgres`, `nats`, `auth`, `question`), без адресов и текстов ошибок.
-- **`up --wait` ждёт готовности, а не запуска** → при недоступной зависимости команда стенда падает по таймауту (`--wait-timeout 120`) вместо старта «наполовину»; это цель change, а не побочный эффект. `start_period` обязателен: без него приложение объявляется unhealthy до того, как успеет соединиться (проверено).
+- **Имена зависимостей видны без аутентификации** → порт состояния отвечает без токена, но на хост публикуется только loopback (`127.0.0.1:8060–8063`); имена родовые (`postgres`, `nats`, `auth`, `question`), без адресов и текстов ошибок.
+- **`up --wait` ждёт готовности, а не запуска** → при неготовности команда стенда падает по таймауту (`--wait-timeout 120`) или после `start_period` и попыток healthcheck, вместо старта «наполовину»; это цель change, а не побочный эффект. `start_period` обязателен: без него приложение объявляется unhealthy до того, как успеет соединиться (проверено).
+- **Одноразовые сервисы под `up --wait`** → в профиле без приложений один `up --wait` с миграторами даёт код 1 при здоровой инфраструктуре (проверено); форма команд по профилям и коды выхода — D10, каждая строка проверена на реальном стенде.
+- **Отказная ветка миграций невоспроизводима через `down`** → у `postgres` нет именованного тома, `down` отдаёт пустую базу; проверка идёт через `stop` приложений без пересоздания `postgres` (D10, задача 7.2).
 - **`auth_app` без `depends_on: nats`** перезапускался рестарт-политикой до готовности брокера → зависимость добавлена (D10).
+- **L2-тесты останавливают и поднимают контейнеры стенда** → health-тесты последовательны, условие «без `t.Parallel()`» записано и проверяется в 5.1; остальные 18 тестов остаются параллельными; восстановление в `t.Cleanup`, дедлайны вместо `sleep`; удлиняют job L2, по оценке, на полторы минуты. Флак по правилу владельца разбирается, а не изолируется.
 - **Compose-мигратор дублирует задачи taskfile** → осознанно: compose — для стенда и CI, taskfile — для хоста без compose.
-- **Новый внешний образ в compose** → версия закреплена (`v4.17.1`, совпадает с сегодняшней установкой в CI); одобрение — О2.
+- **Новый внешний образ в compose** → версия закреплена (`v4.17.1`, совпадает с сегодняшней установкой в CI); одобрено (О2).
+- **Базовые образы закреплены срезом на сегодня** → обновляются периодически одной правкой в обоих dockerfile, порядок — в `AGENTS.md` (D9).
 - **Depguard закрепляет правила срезом на сегодня** → change, расширяющий правила импортов (например, `toolkit/pkg/accessor` для cases в `complete-authorization`), обязан править `.golangci.yml` и `AGENTS.md` одной правкой.
 - **Ключ `nats.event_timeout` удаляется и возвращается** → `question-session-domain` вернёт его для outbox; удаление сейчас убирает мёртвый ключ из четырёх конфигов.
-- **L2-тесты останавливают и поднимают контейнеры стенда** → последовательно, восстановление в `t.Cleanup`, дедлайны вместо `sleep`; удлиняют job L2, по оценке, на полторы минуты. Флак по правилу владельца разбирается, а не изолируется.
-- **`StoreSession` возвращает ошибку для `init state`** → в production недостижимо (`SetQuestions` до сохранения); чтение старых строк остаётся.
-- **Замена моков затрагивает 23 тестовых файла, переименование `CovertToFormat` — ещё три теста reporting** → правки тестов выполняет тестировщик до реализации; порядок групп 1 → 3 исключает конфликты.
-- **Верхний обработчик не меняет поведение chi для бизнес-маршрутов** → `//`, `/./` в путях обрабатываются chi как прежде; проверяется L2.
+- **`StoreSession` возвращает ошибку для `init state`** → в production недостижимо (`SetQuestions` до сохранения); чтение старых строк остаётся; поведение зафиксировано L1-тестом.
+- **Замена моков затрагивает 23 тестовых файла, переименование `CovertToFormat` — ещё три теста reporting** → правки тестов выполняет тестировщик до реализации; правки под D4 и под D5 разведены по разным задачам (3.1, 3.3), поэтому на границе каждой задачи гейты зелёные.
+- **Числа coverage не попадают в `AGENTS.md`** → файл утверждает только правило и команду измерения; измеренное состояние живёт в bd и не устаревает следующей задачей.
 
 ## Migration Plan
 
-Миграций данных и смены контрактов нет. Откат — revert. Для разработчика меняется старт стенда: `task services:run` ждёт готовности (до двух минут), `migrate` на хосте больше не требуется для стенда, `mockgen` ставится командой из `question/docs/DEVELOPMENT.md`.
+Миграций данных и смен контрактов нет. Откат — revert. Для разработчика меняется старт стенда: `task services:run` ждёт готовности (до двух минут), `migrate` на хосте больше не требуется для стенда, `mockgen` и `golangci-lint` ставятся командами из `question/docs/DEVELOPMENT.md`. Проверки состояния каждого сервиса — на порту `8060` внутри контейнера и на `127.0.0.1:8060–8063` хоста (D6).
 
 ## Open Questions
 

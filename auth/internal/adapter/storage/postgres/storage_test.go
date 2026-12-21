@@ -409,6 +409,97 @@ func TestStorage_FlowWithGroupAndLinkedUsers(t *testing.T) {
 	require.Equal(t, student, pair.Student)
 }
 
+func TestStorage_GetLinkedUsers_StudentWithoutGroup(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	student := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+		Contacts:     map[string]string{uuid.NewString(): uuid.NewString()},
+	}
+
+	err := db.StoreUser(ctx, student)
+	require.NoError(t, err)
+
+	pair, err := db.GetLinkedUsers(ctx, student.ID)
+	require.NoError(t, err)
+
+	require.Nil(t, pair.Recipient)
+	require.Equal(t, student, pair.Student)
+}
+
+func TestStorage_GetLinkedUsers_MentorRemoved(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	mentor := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+		Contacts:     map[string]string{uuid.NewString(): uuid.NewString()},
+	}
+
+	err := db.StoreUser(ctx, mentor)
+	require.NoError(t, err)
+
+	gid := uuid.NewString()
+
+	err = db.AddGroup(ctx, gid, uuid.NewString(), mentor.ID)
+	require.NoError(t, err)
+
+	student := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+		Contacts:     map[string]string{uuid.NewString(): uuid.NewString()},
+		GroupID:      gid,
+	}
+
+	err = db.StoreUser(ctx, student)
+	require.NoError(t, err)
+
+	err = db.RemoveUser(ctx, mentor.ID)
+	require.NoError(t, err)
+
+	pair, err := db.GetLinkedUsers(ctx, student.ID)
+	require.NoError(t, err)
+
+	require.Nil(t, pair.Recipient)
+	require.Equal(t, student, pair.Student)
+}
+
+func TestStorage_GetLinkedUsers_StudentNotFound(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	pair, err := db.GetLinkedUsers(ctx, uuid.NewString())
+	require.ErrorIs(t, err, entities.ErrNotFound)
+	require.Nil(t, pair)
+}
+
 func TestStorage_GetMentorGroups(t *testing.T) {
 	t.Parallel()
 
@@ -542,6 +633,35 @@ func TestStorage_GetMentorGroups(t *testing.T) {
 	require.True(t, physicsStudentIDs[student1Physics.ID])
 	require.True(t, physicsStudentIDs[student2Physics.ID])
 	require.True(t, physicsStudentIDs[student3Physics.ID])
+}
+
+func TestStorage_GetMentorGroups_NoGroups(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	mentorID := uuid.NewString()
+	mentor := &entities.User{
+		ID:           mentorID,
+		Username:     "mentor_" + uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     "Mentor Without Groups",
+		Rights:       []string{"mentor"},
+		Contacts:     map[string]string{"email": "mentor@test.com"},
+	}
+
+	err := db.StoreUser(ctx, mentor)
+	require.NoError(t, err)
+
+	groups, err := db.GetMentorGroups(ctx, mentorID)
+	require.NoError(t, err)
+
+	require.NotNil(t, groups)
+	require.Len(t, groups, 0)
 }
 
 func TestStorage_GetGroupTitleByID_Success(t *testing.T) {

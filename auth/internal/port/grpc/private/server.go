@@ -127,15 +127,20 @@ func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.LinkedID,
 		}, nil
 	}
 
-	resp := &authv1.LinkedUsersResponse{
-		Recipient: &authv1.UserInfo{
+	var recipient *authv1.UserInfo
+	if userData.Recipient != nil {
+		recipient = &authv1.UserInfo{
 			Id:       userData.Recipient.ID,
 			Username: userData.Recipient.Username,
 			Fullname: userData.Recipient.FullName,
 			Rights:   userData.Recipient.Rights,
 			Contacts: userData.Recipient.Contacts,
 			GroupId:  userData.Recipient.GroupID,
-		},
+		}
+	}
+
+	resp := &authv1.LinkedUsersResponse{
+		Recipient: recipient,
 		Student: &authv1.UserInfo{
 			Id:       userData.Student.ID,
 			Username: userData.Student.Username,

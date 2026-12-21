@@ -502,6 +502,8 @@ sequenceDiagram
 - `DELETE /auth/v1/delete-user/{user_id}` - Удаление пользователя (admin)
 - `PATCH /auth/v1/update-user/{user_id}` - Обновление пользователя (admin)
 - `PUT /auth/v1/add-group` - Добавление группы с названием и ID ментора (admin)
+- `GET /auth/v1/{user_id}/mentor-groups` - Группы ментора со студентами (mentor; только свои группы — субъект токена должен совпадать с `user_id`, иначе 403; ментору без групп возвращается пустой массив `[]`)
 
 ### gRPC API
 - `Introspect` - Валидация и извлечение claims из JWT токена
+- `GetLinkedUsers` - Студент и получатель отчёта по ID студента. У студента без ментора (нет группы или ментор удалён) получатель отсутствует: успешный ответ с пустым `Recipient`, заполненным `Student` и пустым `Error`

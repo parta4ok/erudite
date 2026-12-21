@@ -5,10 +5,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -133,4 +135,64 @@ func TestAuthEndpoints_TokenSemantics(t *testing.T) {
 			require.NotEmpty(it, body.ErrMsg)
 		})
 	}
+}
+
+func Test_GetMentorGroups_AnotherMentorForbidden(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	mentorAID, _ := createMentorWithReadableName(t, adminJWT, "Ментор A")
+	defer deleteUser(t, adminJWT, mentorAID)
+	mentorBID, mentorBJWT := createMentorWithReadableName(t, adminJWT, "Ментор B")
+	defer deleteUser(t, adminJWT, mentorBID)
+
+	// The requested mentor owns a group: before the owner check the response
+	// would carry it.
+	groupID := createGroup(t, adminJWT, "Test Group A "+uuid.NewString(), mentorAID)
+	require.NotEmpty(t, groupID)
+
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/"+mentorAID+"/mentor-groups", nil)
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+mentorBJWT)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, resp.Body.Close())
+	}()
+
+	require.Equal(t, http.StatusForbidden, resp.StatusCode)
+}
+
+func Test_GetMentorGroups_NoGroups(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	mentorID, mentorJWT := createMentorWithReadableName(t, adminJWT, "Ментор без групп")
+	defer deleteUser(t, adminJWT, mentorID)
+
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/"+mentorID+"/mentor-groups", nil)
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+mentorJWT)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, resp.Body.Close())
+	}()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	require.JSONEq(t, "[]", string(body))
 }

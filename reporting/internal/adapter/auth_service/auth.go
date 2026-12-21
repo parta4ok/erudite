@@ -13,6 +13,7 @@ import (
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -23,22 +24,38 @@ var (
 )
 
 type AuthService struct {
-	client *client.AuthClient
+	client      *client.AuthClient
+	dialOptions []grpc.DialOption
 }
 
-func NewAuthService(port string) (*AuthService, error) {
+type Option func(*AuthService)
+
+func WithDialOptions(opts ...grpc.DialOption) Option {
+	return func(srv *AuthService) {
+		srv.dialOptions = append(srv.dialOptions, opts...)
+	}
+}
+
+func NewAuthService(port string, opts ...Option) (*AuthService, error) {
 	if port == "" {
 		err := errors.Wrap(entities.ErrInvalidParam, "port not set")
 		return nil, err
 	}
 
-	c, err := client.New(port)
+	srv := &AuthService{}
+
+	for _, opt := range opts {
+		opt(srv)
+	}
+
+	c, err := client.New(port, srv.dialOptions...)
 	if err != nil {
 		err = errors.Wrap(entities.ErrInternal, "creating auth grpc client failure")
 		return nil, err
 	}
+	srv.client = c
 
-	return &AuthService{client: c}, nil
+	return srv, nil
 }
 
 func (srv *AuthService) GetMentorGroups(ctx context.Context, mentorID string) (
@@ -107,34 +124,33 @@ func (srv *AuthService) GetLinkedUsers(ctx context.Context, id string,
 		return nil, err
 	}
 
-	if linkedUsers.Error.Message != "" {
-		err := errors.Wrapf(entities.ErrInternal, "error message: %s", linkedUsers.Error.Message)
+	if linkedUsers.GetError().GetMessage() != "" {
+		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
+			linkedUsers.GetError().GetMessage())
 		span.SetError(err)
 		slog.Error("error message", "error", err.Error())
 		return nil, err
 	}
 
-	if linkedUsers.Recipient == nil || linkedUsers.Student == nil {
-		err := errors.Wrap(entities.ErrInternal, "nil users info")
-		span.SetError(err)
-		slog.Error("nil users info", "error", err.Error())
-		return nil, err
+	// Отсутствие получателя — штатный исход: предупреждение пишет только cases.
+	if linkedUsers.GetRecipient() == nil || linkedUsers.GetStudent() == nil {
+		return nil, errors.Wrap(entities.ErrNotFound, "linked users not found")
 	}
 
 	student := &entities.User{
-		ID:       linkedUsers.Student.Id,
-		Name:     linkedUsers.Student.Username,
-		Fullname: linkedUsers.Student.Fullname,
-		Contacts: linkedUsers.Student.Contacts,
-		GroupID:  linkedUsers.Student.GroupId,
+		ID:       linkedUsers.GetStudent().GetId(),
+		Name:     linkedUsers.GetStudent().GetUsername(),
+		Fullname: linkedUsers.GetStudent().GetFullname(),
+		Contacts: linkedUsers.GetStudent().GetContacts(),
+		GroupID:  linkedUsers.GetStudent().GetGroupId(),
 	}
 
 	mentor := &entities.User{
-		ID:       linkedUsers.Recipient.Id,
-		Name:     linkedUsers.Recipient.Username,
-		Fullname: linkedUsers.Recipient.Fullname,
-		Contacts: linkedUsers.Recipient.Contacts,
-		GroupID:  linkedUsers.Recipient.GroupId,
+		ID:       linkedUsers.GetRecipient().GetId(),
+		Name:     linkedUsers.GetRecipient().GetUsername(),
+		Fullname: linkedUsers.GetRecipient().GetFullname(),
+		Contacts: linkedUsers.GetRecipient().GetContacts(),
+		GroupID:  linkedUsers.GetRecipient().GetGroupId(),
 	}
 
 	slog.Info("GetLinkedUsers completed")
@@ -162,12 +178,24 @@ func (srv *AuthService) GetUserByID(ctx context.Context, userID string) (*entiti
 		return nil, err
 	}
 
+	if user.GetError().GetMessage() != "" {
+		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
+			user.GetError().GetMessage())
+		span.SetError(err)
+		slog.Error("error message", "error", err.Error())
+		return nil, err
+	}
+
+	if user.GetUser() == nil {
+		return nil, errors.Wrap(entities.ErrNotFound, "user not found")
+	}
+
 	return &entities.User{
-		ID:       user.User.Id,
-		Name:     user.User.Username,
-		Fullname: user.User.Fullname,
-		Contacts: user.User.Contacts,
-		GroupID:  user.User.GroupId,
+		ID:       user.GetUser().GetId(),
+		Name:     user.GetUser().GetUsername(),
+		Fullname: user.GetUser().GetFullname(),
+		Contacts: user.GetUser().GetContacts(),
+		GroupID:  user.GetUser().GetGroupId(),
 	}, nil
 }
 
@@ -188,7 +216,19 @@ func (srv *AuthService) GetGroupTitleByID(ctx context.Context, groupID string) (
 		return "", err
 	}
 
-	return group.Group.GetName(), nil
+	if group.GetError().GetMessage() != "" {
+		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
+			group.GetError().GetMessage())
+		span.SetError(err)
+		slog.Error("error message", "error", err.Error())
+		return "", err
+	}
+
+	if group.GetGroup() == nil {
+		return "", errors.Wrap(entities.ErrNotFound, "group not found")
+	}
+
+	return group.GetGroup().GetName(), nil
 }
 
 func (srv *AuthService) Introspect(ctx context.Context, jwt string) (*accessor.Claims, error) {

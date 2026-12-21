@@ -18,7 +18,7 @@ runs:
           shell: bash
           run: |
               echo "MAIL_PASSWORD=${{ inputs.mail-password }}" > .env
-              echo "TG_BOT_TOKEN=${{ inputs.tg-bot-token }}" > .env
+              echo "TG_BOT_TOKEN=${{ inputs.tg-bot-token }}" >> .env
 
         - name: Set up Go
           uses: actions/setup-go@v5

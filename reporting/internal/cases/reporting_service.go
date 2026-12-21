@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -109,11 +110,23 @@ func (service *ReportingService) errorHandlerStart() {
 	}
 }
 
+// runTask изолирует панику задачи от воркера: паника превращается в ошибку,
+// которая уходит в общий канал ошибок, и цикл воркера продолжается.
+func (service *ReportingService) runTask(task func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = errors.Wrapf(entities.ErrInternal, "task panic: %v\n%s", r, debug.Stack())
+		}
+	}()
+
+	return task()
+}
+
 func (service *ReportingService) Worker() {
 	for {
 		select {
 		case task := <-service.tasks:
-			if err := task(); err != nil {
+			if err := service.runTask(task); err != nil {
 				service.errChan <- err
 			}
 		case <-service.stopChan:
@@ -218,6 +231,14 @@ func (service *ReportingService) DeliverySessionResult(
 
 		linkedUsers, err := service.authClient.GetLinkedUsers(ctx, session.UserID)
 		if err != nil {
+			// ErrNotFound — у студента нет ментора: отчёт не формируется,
+			// задача завершается без ошибки.
+			if errors.Is(err, entities.ErrNotFound) {
+				slog.Warn("student has no recipient, session report skipped",
+					"user_id", session.UserID)
+				return nil
+			}
+
 			slog.Error("get linked users with auth client failure", "error", err.Error())
 			return errors.Wrap(err, "get linked users with auth client failure")
 		}

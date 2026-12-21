@@ -13,6 +13,7 @@ import (
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -26,7 +27,13 @@ type AuthService struct {
 	client *client.AuthClient
 }
 
-func NewAuthService(port string) (*AuthService, error) {
+type Option func(*AuthService)
+
+func WithDialOptions(opts ...grpc.DialOption) Option {
+	panic("not implemented")
+}
+
+func NewAuthService(port string, opts ...Option) (*AuthService, error) {
 	if port == "" {
 		err := errors.Wrap(entities.ErrInvalidParam, "port not set")
 		return nil, err

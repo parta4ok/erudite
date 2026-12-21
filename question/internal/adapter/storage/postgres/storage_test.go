@@ -307,6 +307,23 @@ func mustAnswer(t *testing.T, q entities.Question) *entities.UserAnswer {
 	return answer
 }
 
+func mustCorrectAnswer(t *testing.T, q entities.Question) []string {
+	t.Helper()
+
+	answer, found := findCorrectAnswer(q)
+	require.True(t, found, "question %s (%s): no combination of variants is a correct answer",
+		q.ID(), q.Subject())
+	return answer
+}
+
+func mustWrongAnswer(t *testing.T, q entities.Question) []string {
+	t.Helper()
+
+	answer, found := findWrongAnswer(q)
+	require.True(t, found, "question %s (%s): every variant is a correct answer", q.ID(), q.Subject())
+	return answer
+}
+
 func TestStorage_GetPassedUserTopics_WithStudentGroup(t *testing.T) {
 	db := makeDB(t)
 	defer db.Close()
@@ -335,8 +352,7 @@ func TestStorage_GetPassedUserTopics_WithStudentGroup(t *testing.T) {
 
 	answers1 := make([]*entities.UserAnswer, 0)
 	for _, q := range questions1 {
-		correctAnswer := findCorrectAnswer(q)
-		answer, err := entities.NewUserAnswer(q.ID(), correctAnswer)
+		answer, err := entities.NewUserAnswer(q.ID(), mustCorrectAnswer(t, q))
 		require.NoError(t, err)
 		answers1 = append(answers1, answer)
 	}
@@ -365,8 +381,7 @@ func TestStorage_GetPassedUserTopics_WithStudentGroup(t *testing.T) {
 
 	answers2 := make([]*entities.UserAnswer, 0)
 	for _, q := range questions2 {
-		correctAnswer := findCorrectAnswer(q)
-		answer, err := entities.NewUserAnswer(q.ID(), correctAnswer)
+		answer, err := entities.NewUserAnswer(q.ID(), mustCorrectAnswer(t, q))
 		require.NoError(t, err)
 		answers2 = append(answers2, answer)
 	}
@@ -395,8 +410,7 @@ func TestStorage_GetPassedUserTopics_WithStudentGroup(t *testing.T) {
 
 	answers3 := make([]*entities.UserAnswer, 0)
 	for _, q := range questions3 {
-		wrongAnswers := []string{q.Variants()[len(q.Variants())-1]}
-		answer, err := entities.NewUserAnswer(q.ID(), wrongAnswers)
+		answer, err := entities.NewUserAnswer(q.ID(), mustWrongAnswer(t, q))
 		require.NoError(t, err)
 		answers3 = append(answers3, answer)
 	}
@@ -430,33 +444,6 @@ func TestStorage_GetPassedUserTopics_WithStudentGroup(t *testing.T) {
 	require.True(t, student2TopicsMap["Базы данных"], "Student 2 should have passed 'Базы данных'")
 	require.True(t, student2TopicsMap["Базовые типы в Go"], "Student 2 should have passed 'Базовые типы в Go'")
 	require.False(t, student2TopicsMap["Составные типы в Go"], "Student 2 should NOT have passed 'Составные типы в Go'")
-}
-
-func findCorrectAnswer(q entities.Question) []string {
-	for _, variant := range q.Variants() {
-		userAnswer, err := entities.NewUserAnswer(q.ID(), []string{variant})
-		if err != nil {
-			continue
-		}
-		if q.IsAnswerCorrect(userAnswer) {
-			return []string{variant}
-		}
-	}
-
-	variants := q.Variants()
-	for i := 0; i < len(variants); i++ {
-		for j := i + 1; j < len(variants); j++ {
-			userAnswer, err := entities.NewUserAnswer(q.ID(), []string{variants[i], variants[j]})
-			if err != nil {
-				continue
-			}
-			if q.IsAnswerCorrect(userAnswer) {
-				return []string{variants[i], variants[j]}
-			}
-		}
-	}
-
-	return []string{q.Variants()[0]}
 }
 
 func TestStorage_MarkEventAsPublished_Rollback(t *testing.T) {

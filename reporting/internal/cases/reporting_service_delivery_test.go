@@ -100,7 +100,7 @@ func newDeliveryTestService(t *testing.T) (
 			Student: &entities.User{ID: nextStudentID, Name: "next@kvs.ru", Fullname: "Next Student", GroupID: "group-id"},
 		}, nil)
 	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").Return("Group 1", nil)
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
 
 	delivered := make(chan struct{}, 1)
 	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(

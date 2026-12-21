@@ -191,7 +191,7 @@ func TestQuestionFactory_NewQuestion_SingleSelection_TooManyVariants(t *testing.
 
 	require.Error(t, err)
 	require.Nil(t, question)
-	require.Contains(t, err.Error(), "variants must be equal or greater then lentgh 4")
+	require.Contains(t, err.Error(), "variants must be equal or greater then length 4")
 }
 
 func TestQuestionFactory_NewQuestion_SingleSelection_MultipleCorrectAnswers(t *testing.T) {

@@ -232,7 +232,7 @@ func (service *ReportingService) DeliverySessionResult(
 		linkedUsers, err := service.authClient.GetLinkedUsers(ctx, session.UserID)
 		if err != nil {
 			// ErrNotFound — у студента нет ментора: отчёт не формируется,
-			// задача завершается без ошибки (D5).
+			// задача завершается без ошибки.
 			if errors.Is(err, entities.ErrNotFound) {
 				slog.Warn("student has no recipient, session report skipped",
 					"user_id", session.UserID)

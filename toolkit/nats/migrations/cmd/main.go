@@ -46,7 +46,7 @@ func main() {
 		slog.Info("Running migrations UP")
 		if err := runner.RunMigrations(ctx); err != nil {
 			slog.Error("Failed to run migrations", "error", err.Error())
-			os.Exit(1) //nolint:gocritic // код выхода — контракт compose (D9)
+			os.Exit(1) //nolint:gocritic // код выхода — контракт compose
 		}
 		slog.Info("Migrations completed successfully")
 
@@ -54,7 +54,7 @@ func main() {
 		slog.Info("Running migrations DOWN (rollback)")
 		if err := runner.RollbackMigrations(ctx); err != nil {
 			slog.Error("Failed to rollback migrations", "error", err.Error())
-			os.Exit(1) //nolint:gocritic // код выхода — контракт compose (D9)
+			os.Exit(1) //nolint:gocritic // код выхода — контракт compose
 		}
 		slog.Info("Migrations rolled back successfully")
 
@@ -67,7 +67,7 @@ func main() {
 
 	default:
 		slog.Error("Unknown migration mode", "mode", config.MigrationMode)
-		os.Exit(1) //nolint:gocritic // код выхода — контракт compose (D9)
+		os.Exit(1) //nolint:gocritic // код выхода — контракт compose
 	}
 
 	slog.Info("NATS migration tool completed successfully")

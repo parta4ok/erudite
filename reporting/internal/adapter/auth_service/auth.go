@@ -132,7 +132,7 @@ func (srv *AuthService) GetLinkedUsers(ctx context.Context, id string,
 		return nil, err
 	}
 
-	// Отсутствие получателя — штатный исход D1: предупреждение пишет только cases (D5).
+	// Отсутствие получателя — штатный исход: предупреждение пишет только cases.
 	if linkedUsers.GetRecipient() == nil || linkedUsers.GetStudent() == nil {
 		return nil, errors.Wrap(entities.ErrNotFound, "linked users not found")
 	}

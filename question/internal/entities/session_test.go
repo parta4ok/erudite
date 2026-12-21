@@ -40,9 +40,9 @@ func TestNewSession(t *testing.T) {
 	require.False(t, forbidden)
 	require.NoError(t, err)
 
-	quesionMap := map[string]entities.Question{"3": question}
+	questionMap := map[string]entities.Question{"3": question}
 
-	err = session.SetQuestions(quesionMap, time.Second*30)
+	err = session.SetQuestions(questionMap, time.Second*30)
 	require.NoError(t, err)
 
 	require.Equal(t, entities.ActiveState, session.GetStatus())

@@ -15,11 +15,11 @@ func TestNewCommandFactory(t *testing.T) {
 	t.Parallel()
 
 	type deps struct {
-		storage      bool
-		jwtProvider  bool
-		hasher       bool
-		idGenerator  bool
-		messgeBroker bool
+		storage       bool
+		jwtProvider   bool
+		hasher        bool
+		idGenerator   bool
+		messageBroker bool
 	}
 	tests := []struct {
 		name    string
@@ -60,11 +60,11 @@ func TestNewCommandFactory(t *testing.T) {
 		{
 			name: "all deps",
 			deps: deps{
-				storage:      true,
-				jwtProvider:  true,
-				hasher:       true,
-				idGenerator:  true,
-				messgeBroker: true,
+				storage:       true,
+				jwtProvider:   true,
+				hasher:        true,
+				idGenerator:   true,
+				messageBroker: true,
 			},
 			wantErr: false,
 		},
@@ -89,7 +89,7 @@ func TestNewCommandFactory(t *testing.T) {
 			if tc.deps.idGenerator {
 				opts = append(opts, cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)))
 			}
-			if tc.deps.messgeBroker {
+			if tc.deps.messageBroker {
 				opts = append(opts, cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)))
 			}
 

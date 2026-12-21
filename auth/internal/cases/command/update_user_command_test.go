@@ -24,7 +24,7 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 		changedPass       bool
 		hashStageSettings func(ctx context.Context, t *testing.T, hasher *testdata.MockHasher, pass string, hash string, err error)
 		hashStageErr      error
-		updateSerrings    func(ctx context.Context, t *testing.T, storage *testdata.MockStorage, user *entities.UserUpdate, err error)
+		updateSettings    func(ctx context.Context, t *testing.T, storage *testdata.MockStorage, user *entities.UserUpdate, err error)
 		updateErr         error
 	}
 	tests := []struct {
@@ -49,7 +49,7 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 			fields: fields{
 				changedPass:       true,
 				hashStageSettings: setHashStage,
-				updateSerrings:    setUpdate,
+				updateSettings:    setUpdate,
 				updateErr:         ErrTest,
 			},
 			wantErr: true,
@@ -60,14 +60,14 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 			fields: fields{
 				changedPass:       true,
 				hashStageSettings: setHashStage,
-				updateSerrings:    setUpdate,
+				updateSettings:    setUpdate,
 			},
 			wantErr: false,
 		},
 		{
 			name: "update",
 			fields: fields{
-				updateSerrings: setUpdate,
+				updateSettings: setUpdate,
 			},
 			wantErr: false,
 		},
@@ -98,8 +98,8 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 				tc.fields.hashStageSettings(ctx, it, hasher, *updatedUser.PasswordHash, uuid.NewString(), tc.fields.hashStageErr)
 			}
 
-			if tc.fields.updateSerrings != nil {
-				tc.fields.updateSerrings(ctx, it, storage, updatedUser, tc.fields.updateErr)
+			if tc.fields.updateSettings != nil {
+				tc.fields.updateSettings(ctx, it, storage, updatedUser, tc.fields.updateErr)
 			}
 
 			command := command.NewUpdateUserCommand(storage, hasher, updatedUser)

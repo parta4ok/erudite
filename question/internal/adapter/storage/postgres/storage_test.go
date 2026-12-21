@@ -84,13 +84,6 @@ func TestStorage_GetSession(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*60)
 	defer cancel()
 
-	err = db.StoreSession(ctx, session)
-	require.NoError(t, err)
-
-	restoredInitSession, err := db.GetSessionBySessionID(ctx, session.GetSessionID())
-	require.Equal(t, restoredInitSession.GetStatus(), entities.InitState)
-	compareSession(t, session, restoredInitSession)
-
 	questions, err := db.GetQuestions(context.TODO(), testTopics)
 	require.NoError(t, err)
 

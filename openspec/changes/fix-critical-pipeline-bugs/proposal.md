@@ -24,7 +24,9 @@
 
 ## Impact
 
-- auth: `internal/adapter/storage/postgres/storage.go`, `internal/port/http/public/server.go`, L1-тесты хранилища
+- auth: `internal/entities/linked_users.go`, `internal/adapter/storage/postgres/storage.go`, `internal/port/grpc/private/server.go`, `internal/port/http/public/server.go`, L1-тесты хранилища
 - reporting: `internal/adapter/auth_service/auth.go`, `internal/cases/reporting_service.go`
-- `.github/actions/setup-environment/action.yml`, `toolkit/nats/migrations/cmd/main.go`
+- контракты и документация: `api/http/v1/auth/swagger.json`, `taskfile.yml` (задача `swag_gen_auth`), `docs/auth/docs.md`
+- `test/l2` (владелец и пустой список групп, сессия без получателя)
+- tooling: `.github/actions/setup-environment/action.yml`, `toolkit/nats/migrations/cmd/main.go`
 - Вне скоупа, осознанно: статус-коды gRPC и единый error envelope (`unify-contracts`), backoff/DLQ для потребителей (`reporting-notification-resilience`), UNIQUE-ограничения пользователей (`complete-authorization`)

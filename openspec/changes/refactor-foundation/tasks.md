@@ -2,41 +2,69 @@
 
 Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато.
 
-## 1. depguard и границы слоёв
+Группы идут строго по порядку: 1 → 2 → 3 → 4 → 5 → 6 → 7; внутри группы — «тесты → реализация». Ссылки `D…` — решения `design.md`, `SH` — `specs/service-health/spec.md`. Тесты пишет тестировщик по швам из раздела «Швы для тестов»; тестовые файлы правит только он. Скелеты новых сигнатур — `panic("not implemented")`, перед открытием PR остаточных скелетов нет. Правки tooling (1.2, 1.3, 2.4, 2.5, 5.4–5.7) идут отдельными коммитами и не смешиваются с остальными изменениями. Задачи, зависящие от решения владельца, помечены номером вопроса из `design.md` (О1, О2, З1–З3).
 
-- [ ] 1.1 `.golangci.yml`: включить `depguard` с правилами из design D1 для `auth`, `question`, `reporting`, `notificationhub` (общий шаблон по `internal/<layer>`)
-- [ ] 1.2 `auth/internal/port/command_factory.go` → `cases/command_factory.go` (интерфейс `cases.CommandFactory`); обновить импорты `port/http/public`, `port/grpc/private`, `adapter/introspector`; удалить старый файл и мок, регенерировать мок в `cases/testdata`
-- [ ] 1.3 `question/internal/adapter/storage/postgres/storage.go`: удалить пустой импорт `internal/port/http/public`; если он нужен для `swag` — перенести аннотации в `doc.go` порта
-- [ ] 1.4 Проверка: временный запрещённый импорт в `entities` → `task lint` падает с сообщением depguard; после отката — зелёный
+## 1. Моки: `go.uber.org/mock`
 
-## 2. Моки
+- [ ] 1.1 (тестировщик) В 23 тестовых файлах заменить импорт `github.com/golang/mock/gomock` на `go.uber.org/mock/gomock`; больше ничего не менять. Проверка: `go vet ./...` — красный только из-за отсутствующего модуля; `grep -rl 'github.com/golang/mock' --include='*_test.go' .` — пусто
+- [ ] 1.2 (разработчик, О1) `go.mod`: `github.com/golang/mock v1.6.0` → `go.uber.org/mock v0.6.0` (`go get go.uber.org/mock@v0.6.0 github.com/golang/mock@none && go mod tidy`); установить `go install go.uber.org/mock/mockgen@v0.6.0`; регенерировать все 27 моков (`go generate ./...`); удалить `notificationhub/internal/cases/testdata/auth_client.go` (D3, D4). Проверка: дифф `go.mod` — ровно две строки; `go build ./... && go vet ./... && go vet -tags=KVS_TEST_L1 ./... && go vet -tags=KVS_TEST_L2 ./... && go vet -tags=KVS_TEST_CONCURRENT ./... && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `grep -rn 'github.com/golang/mock' --include='*.go' .` — пусто
+- [ ] 1.3 (разработчик) Воспроизводимость регенерации (D3). Проверка: повторный `go generate ./...` оставляет `git status --porcelain` пустым
+- [ ] 1.4 (разработчик) `question/docs/DEVELOPMENT.md:25`: установка `go.uber.org/mock/mockgen@v0.6.0` (D11). Проверка: команда из документа выполняется и ставит `mockgen` версии v0.6.0
 
-- [ ] 2.1 `go.mod`: `github.com/golang/mock` → `go.uber.org/mock`; обновить все `//go:generate mockgen` (путь `go.uber.org/mock/mockgen`) и импорты `gomock` в тестах
-- [ ] 2.2 Регенерировать все моки (`go generate ./...`), удалить старые сгенерированные файлы, `go mod tidy`
+## 2. depguard и границы слоёв
 
-## 3. Health и оркестрация
+- [ ] 2.1 (тестировщик) В тестах `auth/internal/port/http/public`, `auth/internal/port/grpc/private`, `auth/internal/adapter/introspector` импорт мока `auth/internal/port/testdata` заменить на `auth/internal/cases/testdata` (D2). Проверка: `go vet ./auth/...` — красный: пакета мока ещё нет
+- [ ] 2.2 (разработчик) Перенести интерфейс `CommandFactory` в `auth/internal/cases/command_factory.go` (интерфейс `cases.CommandFactory`, структура `commandFactory` неэкспортируемая, `NewCommandFactory` возвращает интерфейс); регенерировать мок в `auth/internal/cases/testdata`; обновить типы в `port/http/public`, `port/grpc/private`, `adapter/introspector`, `pkg/application`; удалить `auth/internal/port/command_factory.go` и `auth/internal/port/testdata/` (D2). Проверка: `go build ./... && go test ./auth/...` — зелёные; `cases/command_factory_test.go` не менялся; `grep -rn 'auth/internal/port"' --include='*.go' auth` — пусто
+- [ ] 2.3 (разработчик) `question/internal/adapter/storage/postgres/storage.go:21`: удалить пустой импорт `internal/port/http/public` (D1). Проверка: `go build ./question/...`; `task swag_gen && git status --porcelain api/` — пусто (swag v1.16.4)
+- [ ] 2.4 (разработчик, tooling) `.golangci.yml`: включить `depguard` с правилами `entities`, `cases`, `port`, `adapter` из D1; добавить `depguard` в исключение для `_test\.go` (З3). Проверка: `task lint` — зелёный
+- [ ] 2.5 (разработчик, tooling) Негативная проверка правил (критерий приёмки `study_platform-bkr`). Проверка: по очереди добавить импорты — `toolkit/pkg/tracer` в `auth/internal/entities/dynamic_registration.go`, `auth/internal/port/grpc/private` в `auth/internal/cases/command/signin_command.go`, `reporting/internal/adapter/representer` в `reporting/internal/port/nats/consumer.go`, `auth/internal/port/grpc/private` в `auth/internal/adapter/jwt_provider/provider.go` — каждый даёт в `task lint` сообщение depguard своего списка; импорт в `auth/internal/entities/user_test.go` не сообщается; после отката `task lint` зелёный
+- [ ] 2.6 (разработчик) `AGENTS.md`: убрать «Known debt: `uuid` …» (строка 146); дополнить правила импортов изоляцией `port`/`adapter` (З3) (D11). Проверка: текст правил совпадает со списками D1; строка 149 остаётся верной
 
-- [ ] 3.1 `toolkit/pkg/httpx`: обработчики live/ready (JSON-тела по спеке); `toolkit/pkg/port/http`: регистрация `/health/live`, `/health/ready` до middleware, опция `WithReadinessCheck(func(ctx) error)`
-- [ ] 3.2 `toolkit/pkg/port/nats`: метод `Ready() error` (статус соединения); `toolkit/pkg/port/grpc`: регистрация `grpc_health_v1` на сервере; `toolkit/pkg/auth/client`: `Ready(ctx)` через health-клиента
-- [ ] 3.3 Wiring всех сервисов: readiness по зависимостям (auth — postgres; question — postgres, gRPC auth; reporting — NATS, gRPC auth; notificationhub — NATS)
-- [ ] 3.4 `docker-compose.yml`: healthcheck контейнеров приложений по `/health/live`; сервис `postgres-migrate` (профили `services`, `l1`, `l2`), `depends_on` приложений; `dockerfile`: `HEALTHCHECK` не требуется (compose задаёт), базовый образ зафиксирован по версии, непривилегированный пользователь
-- [ ] 3.5 Taskfile: `services:run`/`l1_test`/`l2_test` больше не вызывают `postgres:migrate:up` отдельно (миграции — сервис); задачи миграций остаются для локального запуска
+## 3. Мёртвый код, sentinel, переименования
 
-## 4. Мёртвый код и переименования
+- [ ] 3.1 (тестировщик) Правки тестов под D4 и D5: `CovertToFormat` → `ConvertToFormat` в `reporting/internal/cases/reporting_service_test.go`, `reporting_service_delivery_test.go`, `reporting_service_concurrent_test.go`; утверждение `lentgh` → `length` в `question/internal/entities/question_test.go:194`; опечатки в тестовом коде (`messgeBroker`, `quesionMap`, `updateSerrings`); в `TestStorage_GetSession` убрать запись и чтение сессии в состоянии `init state` (строки 87–92). Проверка: `go vet -tags=KVS_TEST_L1 ./...` — зелёный; unit-тесты reporting красные до 3.3 (метод интерфейса ещё не переименован)
+- [ ] 3.2 (разработчик) Удалить мёртвый код по таблице D4: пакет `generator/unix_time`; `auth/pkg/dto/claims_dto.go`; `DefaultTopicLimit` в auth; `DefaultTopicTimeLimit`; `HTTPFormat`; `SessionFinishedEventType`; `TitlePrefix`; ветку `InitState` и `makeInitStateSessionQuery` в `StoreSession` с явным `ErrInvalidState` для прочих состояний; `GetEventTimeout` (question, notificationhub); `GetNatsSubject` в auth; `GetAuthConn` в notificationhub; ключи `nats.event_timeout` (четыре файла), `nats.subject` (`deployment/auth.yaml`), `auth_service.address` (`deployment/notificationhub.yaml`); шесть проверок `pgx.ErrNoRows` после `Query`; `ErrReportingServiceStopped` перенести в `reporting/internal/entities/errors.go`. Проверка: `go build ./... && go vet ./... && go test ./...` — зелёные; `grep` по каждому имени из D4 вне `openspec/` — пусто; ветка чтения `InitState` в `recoverSession` на месте
+- [ ] 3.3 (разработчик) Переименования по таблице D5: идентификаторы, сообщения, пакеты `hasher/bcryption` → `hasher/bcrypt`, `generator/google` → `generator/uuid`; регенерировать моки `reporting/internal/entities/representer.go`, `question/internal/entities/session_state.go`, `question/internal/cases/storage.go`. Проверка: `go build ./... && go test ./...` — зелёные (включая тесты из 3.1); `task lint` — зелёный
+- [ ] 3.4 (разработчик) Сверка таблиц. Проверка: `grep -rn` по каждому имени «Было» из D4 и D5 вне `openspec/` — пусто
 
-- [ ] 4.1 Удалить: `question/internal/adapter/generator/unix_time`, `auth/pkg/dto.UserClaimsDTO`, `auth` `DefaultTopicLimit`, `question` `DefaultTopicTimeLimit`, `notificationhub` `HTTPFormat`, `question` `SessionFinishedEventType`, `notificationhub` `TitlePrefix`, ветку init-state в `StoreSession` (`makeInitStateSessionQuery`), `GetEventTimeout` в конфигах question/notificationhub и ключи `nats.event_timeout`/`nats.subject` (auth) из `deployment/*.yaml`
-- [ ] 4.2 Переименовать идентификаторы: `CovertToFormat` → `ConvertToFormat`, `Proccess` → `Process`, `GetQueueimit` → `GetQueueLimit`, `forbidded` → `forbidden`, `qusetion` → `question`, `sesseionResult` → `sessionResult`, `buiseness` → `business`, `strarted` → `started`, `shudown` → `shutdown`, `anwer` → `answer`, `lentgh` → `length`, `avaliable` → `available`, `failire` → `failure`, `creaure` → `create`, `GetGetUserByID` → `GetUserByID` (сообщения логов)
-- [ ] 4.3 Переименовать пакеты: `auth/internal/adapter/hasher/bcryption` → `hasher/bcrypt`; `auth/internal/adapter/generator/google` → `generator/uuid`; уведомить в сообщениях логов
-- [ ] 4.4 `grep` по списку опечаток из 4.2–4.3 — пусто
+## 4. Health в toolkit
 
-## 5. Документация правил
+- [ ] 4.1 (тестировщик) Изолированные тесты toolkit со скелетами: HTTP-порт (`handler()`, `WithReadinessCheck`) — «Процесс запущен», «Все проверки успешны», «База данных недоступна» (любое имя), «Часть зависимостей недоступна», «Проверка не завершается в срок», «Зависимость недоступна» для `/health/live`, «Бизнес-маршруты остаются защищены»; gRPC-порт (`newServer()`, bufconn) — «gRPC-порт запущен»; клиент auth — «Проверка gRPC-зависимости» и `ao3`; клиент question — зависимость `question`; `port/nats` до `Start`. Проверка: `go test ./toolkit/...` компилируется и падает на скелетах
+- [ ] 4.2 (разработчик) `toolkit/pkg/httpx`: `WriteHealthOK`, `WriteHealthDegraded`; `toolkit/pkg/port/http`: `handler()` с обработчиком верхнего уровня, `ReadinessCheck`, `WithReadinessCheck` и его валидация, бюджет `Config.Timeout / 2` (D6, D7). Проверка: HTTP-тесты из 4.1 зелёные; `go test ./toolkit/...` зелёный
+- [ ] 4.3 (разработчик) `(*publisher.Publisher).Ready` (хранит `*nats.Conn`) и `(*natsport.Port).Ready` (D7). Проверка: тест `port/nats` до `Start` из 4.1 зелёный
+- [ ] 4.4 (тестировщик) L1-тесты `Ready`: `postgres.Storage` в auth и question (готов, после `Close` — ошибка); тесты изнутри пакета `publisher` и `port/nats` с живым и закрытым соединением. Проверка: `go vet -tags=KVS_TEST_L1 ./...` — зелёный; на стенде L1 тесты падают на скелетах
+- [ ] 4.5 (разработчик) `(*grpcport.Port).newServer()` со службой здоровья `SetServingStatus("", SERVING)`; `(*authclient.AuthClient).Ready` через `Health/Check`, sentinel `ErrInternal`; `ao3`: `client.New` всегда подставляет значения по умолчанию (D8). Проверка: тесты 4.1 по gRPC и клиенту auth зелёные; существующий `reporting/internal/adapter/auth_service/auth_test.go` без изменений зелёный
+- [ ] 4.6 (разработчик) `(*postgres.Storage).Ready` в auth и question — `Pool.Ping` (D7). Проверка: L1-тесты из 4.4 зелёные на стенде `l1`
+- [ ] 4.7 (разработчик) `(*questionclient.Client).Ready` — `GET {basePath}/health/live` (D7). Проверка: тест из 4.1 зелёный
+- [ ] 4.8 (архитектор) `docs/adr/service-health.md`: контекст, решение (D6–D9, healthcheck по готовности), последствия (D11). Проверка: файл существует, разделы соответствуют D6–D10
 
-- [ ] 5.1 `AGENTS.md`: удалить устаревшее «Known debt: uuid in dynamic_registration.go»; привести имена задач к фактическим (`task grpc:generate`, `task swag_gen`) либо добавить алиасы `proto`/`swagger` в taskfile и оставить ссылки; уточнить, что coverage-гейт появится в `harden-tests`
-- [ ] 5.2 `readme.md`: версия Go (1.27), актуальный раздел «Тестирование» (L1/L2 запускаются с миграциями через compose), убрать недостоверные пункты из «Планы» или пометить как backlog
-- [ ] 5.3 `CLAUDE.md`: убрать шаблонные заглушки (`_Add your build and test commands here_`), оставить ссылку на AGENTS.md и readme
+## 5. Wiring и оркестрация
 
-## 6. Проверка
+- [ ] 5.1 (тестировщик) `test/l2/health_l2_test.go` (`KVS_TEST_L2`) по таблице L2 раздела «Швы для тестов»: live/ready пяти адресов; `postgres`, `nats`, `auth_app`, `question_app` остановить → тела 503 → поднять → 200; `unhealthy` контейнера `auth_app` при остановленном NATS; здоровые контейнеры и порядок «мигратор завершился раньше старта `auth_app` и `question_app`» (SH, D10). Проверка: `go vet -tags=KVS_TEST_L2 ./test/...` — зелёный; на стенде до 5.2–5.5 тесты красные (`/health/*` — 404)
+- [ ] 5.2 (разработчик) Wiring auth, question, reporting: проверки готовности по таблице D7 на каждом HTTP-порте сервиса; пересылающие `Ready` в адаптерах `question/.../introspector/auth_service`, `reporting/.../auth_service`, `reporting/.../question_service`. Проверка: `go build ./...`; на стенде `curl -s localhost:8090/health/ready`, `:8080`, `:8081`, `:8070` — `{"status":"ok"}`
+- [ ] 5.3 (разработчик, З1) notificationhub: порт проверок состояния `httpport.Port` без маршрутов с проверкой `nats`; ключи `notificationhub.http.health.port: :8060`, `notificationhub.http.health.timeout: 5s` в `deployment/notificationhub.yaml`; геттеры `GetHealthPort`, `GetHealthTimeout` (D9). Проверка: `go build ./...`; после 5.5 `curl -s localhost:8060/health/ready` — `{"status":"ok"}`
+- [ ] 5.4 (разработчик, tooling, О2) `docker-compose.yml`: сервис `postgres-migrate` (`migrate/migrate:v4.17.1`, наборы question → auth, `restart: "no"`, профили `services`, `l1`, `l2`); `depends_on: postgres-migrate: service_completed_successfully` у `question_app` и `auth_app`; `depends_on: nats: service_healthy` у `auth_app` (D10). Проверка: `docker compose --profile l2 config --quiet`; после `docker compose --profile l2 up -d --wait --wait-timeout 120` контейнер мигратора `Exited (0)`
+- [ ] 5.5 (разработчик, tooling, З1, З2) `docker-compose.yml`: `healthcheck` четырёх приложений по `/health/ready` (`interval: 10s`, `timeout: 5s`, `retries: 3`, `start_period: 15s`); порт `127.0.0.1:8060:8060` у `notificationhub_app` (D9, D10). Проверка: `docker compose --profile services up -d --wait --wait-timeout 120` — код 0; `docker compose ps` — четыре приложения `healthy`
+- [ ] 5.6 (разработчик, tooling) `taskfile.yml`: `services:run`, `services:restart`, `l1_test`, `l2_test` — `up -d --wait --wait-timeout 120`, без `task postgres:migrate:up`; алиасы `proto` → `grpc:generate`, `swagger` → `swag_gen` (D10). Проверка: `task proto && git status --porcelain api/grpc` — пусто; `task swagger && git status --porcelain api/http` — пусто; `task --list-all` показывает оба алиаса
+- [ ] 5.7 (разработчик, tooling) CI: job `test-l2` — `docker compose --profile l2 up -d --wait --wait-timeout 120`, без `task postgres:migrate:up`; удалить шаг `Install migrate` из `.github/actions/setup-environment/action.yml` (D10). Проверка: изменённые YAML-файлы разбираются без ошибок; зелёный CI — в 7.4
+- [ ] 5.8 (разработчик) `question/docs/DEPLOYMENT.md`, раздел «Health Check» (строки 323–331): `/health/live`, `/health/ready` вместо `curl …/kvs/v1/topics` (D11). Проверка: команды из раздела выполняются на стенде
 
-- [ ] 6.1 `go build ./... && go test ./... && golangci-lint run` — зелёные
-- [ ] 6.2 `task services:run`: все приложения healthy; `curl :8090/health/live` → 200; при остановленном postgres `curl :8090/health/ready` → 503 с `postgres` в `dependencies`
-- [ ] 6.3 `task l1_test`, `task l2_test` — зелёные
+## 6. Документация правил
+
+- [ ] 6.1 (разработчик) `AGENTS.md`: строка 159 — измеренное состояние coverage (unit: auth entities 10.0%, auth cases 81.6%, `cases/command` 67.0%, question entities 99.4%, question cases 85.8%, reporting cases 69.6%; entities reporting и notificationhub, cases notificationhub — 0.0%) и ссылка на гейт `harden-tests`; в Architecture одна строка о проверках состояния (D11). Проверка: ни одно утверждение разделов Architecture и Testing не расходится с кодом и `.golangci.yml`
+- [ ] 6.2 (разработчик, З1) `readme.md`: Go 1.27 (строка 83); «Тестирование» — L1 с контейнерами PostgreSQL и NATS, миграции применяет сервис compose; «Быстрый старт» — стенд ждёт готовности, адреса `/health/live` и `/health/ready` четырёх сервисов; снять «(в разработке)» со строки 121 (D11). Проверка: команды разделов «Быстрый старт» и «Тестирование» выполняются как написано
+- [ ] 6.3 (разработчик) `CLAUDE.md`: удалить заглушки `_Add …_` (строки 65–81); файл — указатель на `AGENTS.md` и `readme.md` (D11). Проверка: `grep -n '_Add ' CLAUDE.md` — пусто
+- [ ] 6.4 (разработчик) Сверка затронутых утверждений: `AGENTS.md:132` (`task proto`, `task swagger`), `:146`, `:149`, `:159`; `readme.md:83, 96, 97, 105`; `question/docs/DEVELOPMENT.md:25`. Проверка: каждое утверждение подтверждается кодом, конфигом или командой
+
+## 7. Интеграционные проверки
+
+- [ ] 7.1 (оркестратор) Стенд: `task services:run` — код 0, `docker compose ps` — все приложения `healthy`; `curl` пяти адресов `/health/live` и `/health/ready` — 200; `task l1_test` — зелёный; L2 — зелёный в CI (job L2), локально при необходимости только health-тесты: `go test -tags=KVS_TEST_L2 -run 'TestHealth|TestStand' ./test/l2/` (полный L2 отправляет реальные письма)
+- [ ] 7.2 (оркестратор) Ошибка миграции (SH «Миграции до старта приложений»): пометить таблицу миграций dirty (`docker compose exec -T postgres psql -U postgres -d knowledge -c "update kvs_migrations set dirty = true"`), затем `docker compose --profile l1 run --rm postgres-migrate; echo $?` — код 1 и `dirty database` в выводе; `docker compose --profile l1 up -d --wait --wait-timeout 60; echo $?` — код 1; вернуть `dirty = false`. Проверка: оба кода равны 1, результат записан в bd
+- [ ] 7.3 (оркестратор) `go build ./... && go vet ./... && go vet -tags=KVS_TEST_L1 ./... && go vet -tags=KVS_TEST_L2 ./... && task lint && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `grep -rn 'panic("not implemented")' --include="*.go" --exclude="*_test.go" .` — пусто; `openspec validate refactor-foundation --strict` — зелёный
+- [ ] 7.4 (оркестратор) CI на PR зелёный (lint с depguard, L1, L2 с `--wait`)
+
+## Workflow follow-up
+
+- После merge закрыть `study_platform-bkr` и `study_platform-ao3` как superseded (`bd supersede … --with=study_platform-kkk.2`).
+- Завести bd-задачу на закрепление базового образа и непривилегированного пользователя в `dockerfile` (З4), если владелец не решит включить её в change.
+- Заархивировать change после merge.

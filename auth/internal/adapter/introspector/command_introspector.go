@@ -3,8 +3,8 @@ package introspector
 import (
 	"context"
 
+	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	"github.com/parta4ok/kvs/auth/internal/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	"github.com/pkg/errors"
@@ -15,10 +15,10 @@ var (
 )
 
 type CommandIntrospector struct {
-	factory port.CommandFactory
+	factory cases.CommandFactory
 }
 
-func NewCommandIntrospector(factory port.CommandFactory) (*CommandIntrospector, error) {
+func NewCommandIntrospector(factory cases.CommandFactory) (*CommandIntrospector, error) {
 	if factory == nil {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "factory not set")
 	}

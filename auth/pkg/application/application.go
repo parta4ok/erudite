@@ -16,7 +16,6 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	"github.com/parta4ok/kvs/auth/internal/port"
 	grpcprivate "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
 	"github.com/parta4ok/kvs/auth/internal/port/http/public"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
@@ -128,7 +127,7 @@ func (app *App) initGenerator() common.IDGenerator {
 
 func (app *App) initCommandFactory(storage common.Storage,
 	provider common.JWTProvider, hasher common.Hasher,
-	generator common.IDGenerator, messageBroker common.MessageBroker) port.CommandFactory {
+	generator common.IDGenerator, messageBroker common.MessageBroker) cases.CommandFactory {
 	slog.Info("initCommandFactory started")
 
 	factory, err := cases.NewCommandFactory(
@@ -162,7 +161,7 @@ func (app *App) initJWTProvider() common.JWTProvider {
 	return provider
 }
 
-func (app *App) initPublicHTTPPort(factory port.CommandFactory) *httpport.Port {
+func (app *App) initPublicHTTPPort(factory cases.CommandFactory) *httpport.Port {
 	slog.Info("init public http port started")
 
 	addr := app.cfg.GetPublicPort()
@@ -197,7 +196,7 @@ func (app *App) initPublicHTTPPort(factory port.CommandFactory) *httpport.Port {
 	return httpPort
 }
 
-func (app *App) initPrivateGRPCPort(factory port.CommandFactory) *grpcport.Port {
+func (app *App) initPrivateGRPCPort(factory cases.CommandFactory) *grpcport.Port {
 	slog.Info("init private grpc port started")
 
 	grpcAddr := ":" + app.cfg.GetPrivatePort()

@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
+	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	"github.com/parta4ok/kvs/auth/internal/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
@@ -19,7 +19,7 @@ const PortType = "grpc_private"
 
 type AuthService struct {
 	authv1.UnimplementedAuthServiceServer
-	factory port.CommandFactory
+	factory cases.CommandFactory
 }
 
 //nolint:funlen,dupl //ok
@@ -326,7 +326,7 @@ func (a *AuthService) GetGroupTitleByID(ctx context.Context, req *authv1.GroupID
 
 type ServerOption func(*AuthService)
 
-func WithFactory(factory port.CommandFactory) ServerOption {
+func WithFactory(factory cases.CommandFactory) ServerOption {
 	return func(a *AuthService) {
 		a.factory = factory
 	}

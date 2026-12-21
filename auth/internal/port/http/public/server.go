@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi"
+	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	"github.com/parta4ok/kvs/auth/internal/port"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
@@ -32,12 +32,12 @@ const (
 )
 
 type Server struct {
-	factory port.CommandFactory
+	factory cases.CommandFactory
 }
 
 type ServerOption func(*Server)
 
-func WithFactory(factory port.CommandFactory) ServerOption {
+func WithFactory(factory cases.CommandFactory) ServerOption {
 	return func(s *Server) {
 		s.factory = factory
 	}

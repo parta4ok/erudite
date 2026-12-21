@@ -7,7 +7,24 @@ import (
 	"github.com/pkg/errors"
 )
 
-type CommandFactory struct {
+//go:generate mockgen -source=command_factory.go -destination=./testdata/command_factory.go -package=testdata
+type CommandFactory interface {
+	NewIntrospectCommand(cjwt string) entities.Command
+	NewSignInCommand(userName string, password string) entities.Command
+	NewAddUserCommand(user *entities.User) entities.Command
+	NewDeleteUserCommand(userID string) entities.Command
+	NewUpdateUserCommand(user *entities.UserUpdate) entities.Command
+	NewGetLinkedUsersCommand(userID string) entities.Command
+	NewAddGroupCommand(title string, linkedID string) entities.Command
+	NewGetMentorGroupsCommand(mentorID string) entities.Command
+	NewGetUserByIDCommand(userID string) entities.Command
+	NewGetGroupTitleByIDCommand(groupID string) entities.Command
+	NewDynamicRegisterCommand(userID, provider string) entities.Command
+	NewGetAllUsersCommand() entities.Command
+	NewGetAllGroupsCommand() entities.Command
+}
+
+type commandFactory struct {
 	storage       common.Storage
 	jwtProvider   common.JWTProvider
 	hasher        common.Hasher
@@ -15,46 +32,46 @@ type CommandFactory struct {
 	messageBroker common.MessageBroker
 }
 
-type CommandFactoryOption func(*CommandFactory)
+type CommandFactoryOption func(*commandFactory)
 
 func WithStorage(storage common.Storage) CommandFactoryOption {
-	return func(cf *CommandFactory) {
+	return func(cf *commandFactory) {
 		cf.storage = storage
 	}
 }
 
 func WithJWTProvider(jwtProvider common.JWTProvider) CommandFactoryOption {
-	return func(cf *CommandFactory) {
+	return func(cf *commandFactory) {
 		cf.jwtProvider = jwtProvider
 	}
 }
 
 func WithHasher(hasher common.Hasher) CommandFactoryOption {
-	return func(cf *CommandFactory) {
+	return func(cf *commandFactory) {
 		cf.hasher = hasher
 	}
 }
 
 func WithIDGenerator(generator common.IDGenerator) CommandFactoryOption {
-	return func(cf *CommandFactory) {
+	return func(cf *commandFactory) {
 		cf.idGenerator = generator
 	}
 }
 
 func WithMessageBroker(broker common.MessageBroker) CommandFactoryOption {
-	return func(cf *CommandFactory) {
+	return func(cf *commandFactory) {
 		cf.messageBroker = broker
 	}
 }
 
-func (cf *CommandFactory) setOptions(opts ...CommandFactoryOption) {
+func (cf *commandFactory) setOptions(opts ...CommandFactoryOption) {
 	for _, opt := range opts {
 		opt(cf)
 	}
 }
 
-func NewCommandFactory(opts ...CommandFactoryOption) (*CommandFactory, error) {
-	factory := &CommandFactory{}
+func NewCommandFactory(opts ...CommandFactoryOption) (CommandFactory, error) {
+	factory := &commandFactory{}
 
 	factory.setOptions(opts...)
 
@@ -81,55 +98,55 @@ func NewCommandFactory(opts ...CommandFactoryOption) (*CommandFactory, error) {
 	return factory, nil
 }
 
-func (cf *CommandFactory) NewIntrospectCommand(jwt string) entities.Command {
+func (cf *commandFactory) NewIntrospectCommand(jwt string) entities.Command {
 	return command.NewIntrospectCommand(jwt, cf.storage, cf.jwtProvider)
 }
 
-func (cf *CommandFactory) NewSignInCommand(userName string, password string) entities.Command {
+func (cf *commandFactory) NewSignInCommand(userName string, password string) entities.Command {
 	return command.NewSignInCommand(cf.storage, cf.jwtProvider, cf.hasher, userName, password)
 }
 
-func (cf *CommandFactory) NewAddUserCommand(user *entities.User) entities.Command {
+func (cf *commandFactory) NewAddUserCommand(user *entities.User) entities.Command {
 	return command.NewAddUserCommand(cf.storage, cf.hasher, cf.idGenerator, user)
 }
 
-func (cf *CommandFactory) NewDeleteUserCommand(userID string) entities.Command {
+func (cf *commandFactory) NewDeleteUserCommand(userID string) entities.Command {
 	return command.NewDeleteUserCommand(cf.storage, userID)
 }
 
-func (cf *CommandFactory) NewUpdateUserCommand(userUpdate *entities.UserUpdate) entities.Command {
+func (cf *commandFactory) NewUpdateUserCommand(userUpdate *entities.UserUpdate) entities.Command {
 	return command.NewUpdateUserCommand(cf.storage, cf.hasher, userUpdate)
 }
 
-func (cf *CommandFactory) NewGetLinkedUsersCommand(userID string) entities.Command {
+func (cf *commandFactory) NewGetLinkedUsersCommand(userID string) entities.Command {
 	return command.NewGetLinkedUsersCommand(cf.storage, userID)
 }
 
-func (cf *CommandFactory) NewAddGroupCommand(title string, linkedID string) entities.Command {
+func (cf *commandFactory) NewAddGroupCommand(title string, linkedID string) entities.Command {
 	return command.NewAddGroupCommand(cf.storage, cf.idGenerator, title, linkedID)
 }
 
-func (cf *CommandFactory) NewGetMentorGroupsCommand(mentorID string) entities.Command {
+func (cf *commandFactory) NewGetMentorGroupsCommand(mentorID string) entities.Command {
 	return command.NewGetMentorGroupsCommand(cf.storage, mentorID)
 }
 
-func (cf *CommandFactory) NewGetUserByIDCommand(userID string) entities.Command {
+func (cf *commandFactory) NewGetUserByIDCommand(userID string) entities.Command {
 	return command.NewGetUserByIDCommand(cf.storage, userID)
 }
 
-func (cf *CommandFactory) NewGetGroupTitleByIDCommand(groupID string) entities.Command {
+func (cf *commandFactory) NewGetGroupTitleByIDCommand(groupID string) entities.Command {
 	return command.NewGetGroupTitleByIDCommand(cf.storage, groupID)
 }
 
-func (cf *CommandFactory) NewDynamicRegisterCommand(userID, provider string) entities.Command {
+func (cf *commandFactory) NewDynamicRegisterCommand(userID, provider string) entities.Command {
 	return command.NewDynamicRegisterCommand(cf.storage, cf.idGenerator, cf.messageBroker,
 		userID, provider)
 }
 
-func (cf *CommandFactory) NewGetAllUsersCommand() entities.Command {
+func (cf *commandFactory) NewGetAllUsersCommand() entities.Command {
 	return command.NewGetAllUsersCommand(cf.storage)
 }
 
-func (cf *CommandFactory) NewGetAllGroupsCommand() entities.Command {
+func (cf *commandFactory) NewGetAllGroupsCommand() entities.Command {
 	return command.NewGetAllGroupsCommand(cf.storage)
 }

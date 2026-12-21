@@ -18,7 +18,6 @@ import (
 	"github.com/parta4ok/kvs/question/internal/cases"
 	"github.com/parta4ok/kvs/question/internal/entities"
 	"github.com/parta4ok/kvs/question/internal/entities/event"
-	_ "github.com/parta4ok/kvs/question/internal/port/http/public"
 	"github.com/parta4ok/kvs/question/pkg/dto"
 	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"

@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi"
+	casetestdata "github.com/parta4ok/kvs/auth/internal/cases/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
 	public "github.com/parta4ok/kvs/auth/internal/port/http/public"
-	porttestdata "github.com/parta4ok/kvs/auth/internal/port/testdata"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/stretchr/testify/require"
@@ -64,7 +64,7 @@ func TestServer_GetMentorGroups(t *testing.T) {
 			ctrl := gomock.NewController(it)
 			it.Cleanup(ctrl.Finish)
 
-			factory := porttestdata.NewMockCommandFactory(ctrl)
+			factory := casetestdata.NewMockCommandFactory(ctrl)
 
 			if tc.groups != nil {
 				command := entitiestestdata.NewMockCommand(ctrl)

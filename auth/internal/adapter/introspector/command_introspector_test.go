@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/parta4ok/kvs/auth/internal/adapter/introspector"
+	casetestdata "github.com/parta4ok/kvs/auth/internal/cases/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
-	porttestdata "github.com/parta4ok/kvs/auth/internal/port/testdata"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	"github.com/pkg/errors"
@@ -77,7 +77,7 @@ func TestCommandIntrospector_Introspect(t *testing.T) {
 			ctrl := gomock.NewController(it)
 			it.Cleanup(ctrl.Finish)
 
-			factory := porttestdata.NewMockCommandFactory(ctrl)
+			factory := casetestdata.NewMockCommandFactory(ctrl)
 			command := entitiestestdata.NewMockCommand(ctrl)
 
 			command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{

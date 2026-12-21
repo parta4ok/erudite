@@ -182,10 +182,12 @@ func TestReportingService_DeliverySessionResult_AuthFailure(t *testing.T) {
 
 	awaitDelivered(t, delivered)
 
-	// Задача вернула ошибку: обработчик ошибок записал Error (в своей горутине).
+	// Задача вернула ошибку, и она ушла в канал ошибок: её записал обработчик ошибок
+	// (в своей горутине). Прямая запись в задаче содержит тот же текст, поэтому
+	// ищем запись с сообщением обработчика.
 	require.Eventually(t, func() bool {
-		return hasLogRecord(logs.String(), "level=ERROR", authFailureMessage)
-	}, 5*time.Second, 10*time.Millisecond, "expected Error record for the failed task")
+		return hasLogRecord(logs.String(), "level=ERROR", `msg="error message"`, authFailureMessage)
+	}, 5*time.Second, 10*time.Millisecond, "expected the failed task error to reach the error handler")
 }
 
 func TestReportingService_WorkerSurvivesTaskPanic(t *testing.T) {

@@ -96,3 +96,31 @@ func TestAuthService_GetLinkedUsers(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthService_GetMentorGroups_NoGroups(t *testing.T) {
+	t.Parallel()
+
+	mentorID := "mentor-id"
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	factory := porttestdata.NewMockCommandFactory(ctrl)
+	command := entitiestestdata.NewMockCommand(ctrl)
+
+	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
+		Success: true,
+		Payload: []*entities.Group{},
+	}, nil)
+
+	factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
+
+	svc, err := private.New(private.WithFactory(factory))
+	require.NoError(t, err)
+
+	resp, err := svc.GetMentorGroups(context.Background(), &authv1.MentorID{MentorID: mentorID})
+
+	require.NoError(t, err)
+	require.Empty(t, resp.GetGroups())
+	require.Empty(t, resp.GetError())
+}

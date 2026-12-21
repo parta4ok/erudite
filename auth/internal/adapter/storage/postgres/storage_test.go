@@ -635,6 +635,35 @@ func TestStorage_GetMentorGroups(t *testing.T) {
 	require.True(t, physicsStudentIDs[student3Physics.ID])
 }
 
+func TestStorage_GetMentorGroups_NoGroups(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	mentorID := uuid.NewString()
+	mentor := &entities.User{
+		ID:           mentorID,
+		Username:     "mentor_" + uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     "Mentor Without Groups",
+		Rights:       []string{"mentor"},
+		Contacts:     map[string]string{"email": "mentor@test.com"},
+	}
+
+	err := db.StoreUser(ctx, mentor)
+	require.NoError(t, err)
+
+	groups, err := db.GetMentorGroups(ctx, mentorID)
+	require.NoError(t, err)
+
+	require.NotNil(t, groups)
+	require.Len(t, groups, 0)
+}
+
 func TestStorage_GetGroupTitleByID_Success(t *testing.T) {
 	t.Parallel()
 

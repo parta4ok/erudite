@@ -2,7 +2,15 @@
 
 ## Why
 
-Аудит перед глобальным рефакторингом нашёл дефекты, которые приводят к падению сервиса или к бесконечной повторной доставке событий, а также остаток IDOR в auth. Они не требуют redesign и закрываются до контрактных изменений (`unify-contracts`), чтобы конвейер «сессия → отчёт → уведомление» был стабилен, пока идёт остальная работа.
+Аудит перед глобальным рефакторингом нашёл дефекты, которые роняют сервис или выдают штатную ситуацию за сбой, а также остаток IDOR в auth. Они не требуют redesign и закрываются до контрактных изменений (`unify-contracts`), чтобы конвейер «сессия → отчёт → уведомление» был стабилен, пока идёт остальная работа.
+
+Дефекты reporting по коду:
+
+- адаптер auth разыменовывает пустые `User`/`Group` в ответе с `Error` — паника;
+- воркер выполняет задачи без `recover` — паника задачи роняет процесс;
+- «у студента нет ментора» выглядит сбоем хранилища: `NULL` в колонках ментора даёт `ErrInternal` и записи Error в auth и reporting.
+
+Повторной доставки в reporting нет: сообщение подтверждается при постановке задачи в очередь. Поэтому потеря отчёта при ошибке задачи или при падении процесса после подтверждения — существующее поведение, оно выносится в `reporting-notification-resilience`.
 
 ## What Changes
 
@@ -10,7 +18,7 @@
 - auth, HTTP: `GET /auth/v1/{user_id}/mentor-groups` — субъект токена SHALL совпадать с `user_id` пути, иначе 403 (сейчас любой mentor читает группы чужого ментора).
 - reporting: адаптеры auth-клиента не паникуют на ответе с пустым `User`/`Group` и `Error`; отсутствие получателя (студент без ментора, удалённый ментор) — терминальный исход: log + ack, без Nak и повторной доставки.
 - reporting: воркер переживает панику задачи (recover + log), сервис не падает.
-- tooling: CI `setup-environment` пишет `.env` без затирания `MAIL_PASSWORD`; NATS-мигратор завершается с кодом 1 при ошибке миграции.
+- tooling: CI `setup-environment` пишет `.env` без затирания `MAIL_PASSWORD`; NATS-мигратор завершается с кодом 1 при ошибке миграции. Спекой эти пункты не покрываются — это свойство сборки (прецедент: `harden-tests`, `skip_specs`); их трассировка — бриф `study_platform-kkk.1` (пункт 4) и этот proposal.
 
 ## Capabilities
 
@@ -27,6 +35,6 @@
 - auth: `internal/entities/linked_users.go`, `internal/adapter/storage/postgres/storage.go`, `internal/port/grpc/private/server.go`, `internal/port/http/public/server.go`, L1-тесты хранилища
 - reporting: `internal/adapter/auth_service/auth.go`, `internal/cases/reporting_service.go`
 - контракты и документация: `api/http/v1/auth/swagger.json`, `taskfile.yml` (задача `swag_gen_auth`), `docs/auth/docs.md`
-- `test/l2` (владелец и пустой список групп, сессия без получателя)
+- `test/l2` (владелец и пустой список групп)
 - tooling: `.github/actions/setup-environment/action.yml`, `toolkit/nats/migrations/cmd/main.go`
 - Вне скоупа, осознанно: статус-коды gRPC и единый error envelope (`unify-contracts`), backoff/DLQ для потребителей (`reporting-notification-resilience`), UNIQUE-ограничения пользователей (`complete-authorization`)

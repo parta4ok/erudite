@@ -614,10 +614,7 @@ func (s *Storage) GetMentorGroups(ctx context.Context, mentorID string) (
 
 	if len(gids) == 0 {
 		slog.Info("GetMentorsGroups completed with no groups")
-		err = errors.Wrapf(entities.ErrNotFound, "no groups found for mentor with id='%s'",
-			mentorID)
-		slog.Warn(err.Error(), slog.String("mentorID", mentorID))
-		return nil, err
+		return groups, nil
 	}
 
 	queryStudents := `SELECT uid, name, fullname, group_id FROM auth.users WHERE group_id = ANY($1)`

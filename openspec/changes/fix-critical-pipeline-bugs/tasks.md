@@ -13,13 +13,13 @@
 
 ## 2. auth: mentor-groups
 
-- [ ] 2.1 `auth/internal/adapter/storage/postgres/storage.go`, `GetMentorGroups`: ментор без групп получает непустой срез длины 0 без ошибки; запрос студентов не выполняется (D3). Проверка: L1-тест; `task l1_test`
-- [ ] 2.2 `auth/internal/port/http/public/server.go`, `GetMentorGroups`: субъект токена не совпадает с `user_id` — 403 до вызова команды; совпадает — 200 с массивом (D2). Проверка: изолированные тесты (`httptest`, мок `port/testdata`, claims в контексте запроса) — чужой идентификатор, отсутствие claims, свой идентификатор
-- [ ] 2.3 `auth/internal/port/grpc/private/server.go`, `GetMentorGroups`: ментор без групп получает пустой `Groups` и пустой `Error` (D3). Проверка: изолированный тест с моками `port/testdata` и `entities/testdata` — обработчик не меняется, тест сразу зелёный и подтверждает неизменность gRPC-ответа
+- [x] 2.1 `auth/internal/adapter/storage/postgres/storage.go`, `GetMentorGroups`: ментор без групп получает непустой срез длины 0 без ошибки; запрос студентов не выполняется (D3). Проверка: L1-тест; `task l1_test`
+- [x] 2.2 `auth/internal/port/http/public/server.go`, `GetMentorGroups`: субъект токена не совпадает с `user_id` — 403 до вызова команды; совпадает — 200 с массивом (D2). Проверка: изолированные тесты (`httptest`, мок `port/testdata`, claims в контексте запроса) — чужой идентификатор, отсутствие claims, свой идентификатор
+- [x] 2.3 `auth/internal/port/grpc/private/server.go`, `GetMentorGroups`: ментор без групп получает пустой `Groups` и пустой `Error` (D3). Проверка: изолированный тест с моками `port/testdata` и `entities/testdata` — обработчик не меняется, тест сразу зелёный и подтверждает неизменность gRPC-ответа
 - [ ] 2.4 `test/l2/auth_l2_test.go`: ментор B запрашивает группы ментора A — 403; ментор без групп — 200 и `[]` (D2, D3). Проверка: `go vet -tags=KVS_TEST_L2 ./...`; прогон — в CI
-- [ ] 2.5 `taskfile.yml`, `swag_gen_auth`: добавить `--exclude internal/adapter` (D10). Проверка (swag v1.16.4): на неизменённых аннотациях `task swag_gen_auth` оставляет пустым `git diff -- api/http/v1/auth/swagger.json`. Отдельный коммит tooling
-- [ ] 2.6 `auth/internal/port/http/public/server.go`: убрать `@Failure 404` из аннотации `GetMentorGroups`; выполнить `task swag_gen_auth`, результат — `api/http/v1/auth/swagger.json` (D10). Проверка: дифф `swagger.json` содержит только ответ 404 у `/auth/v1/{user_id}/mentor-groups`
-- [ ] 2.7 `docs/auth/docs.md`: в разделе HTTP API описан `GET /auth/v1/{user_id}/mentor-groups` — право `mentor`, только свои группы, пустой массив вместо 404 (D2, D3). Проверка: текст соответствует 2.1–2.3
+- [x] 2.5 `taskfile.yml`, `swag_gen_auth`: добавить `--exclude internal/adapter` (D10). Проверка (swag v1.16.4): на неизменённых аннотациях `task swag_gen_auth` оставляет пустым `git diff -- api/http/v1/auth/swagger.json`. Отдельный коммит tooling
+- [x] 2.6 `auth/internal/port/http/public/server.go`: убрать `@Failure 404` из аннотации `GetMentorGroups`; выполнить `task swag_gen_auth`, результат — `api/http/v1/auth/swagger.json` (D10). Проверка: дифф `swagger.json` содержит только ответ 404 у `/auth/v1/{user_id}/mentor-groups`
+- [x] 2.7 `docs/auth/docs.md`: в разделе HTTP API описан `GET /auth/v1/{user_id}/mentor-groups` — право `mentor`, только свои группы, пустой массив вместо 404 (D2, D3). Проверка: текст соответствует 2.1–2.3
 
 ## 3. reporting
 

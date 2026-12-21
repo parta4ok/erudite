@@ -513,7 +513,6 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 // @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
 // @Failure      401 {object} dto.ErrorDTO "Unauthorized"
 // @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      404 {object} dto.ErrorDTO "User not found"
 // @Failure      500 {object} dto.ErrorDTO "Internal server error"
 // @Router       /auth/v1/{user_id}/mentor-groups [get]
 //
@@ -531,6 +530,17 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 	if userID == "" {
 		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
 		slog.Error("userID invalid", "error", err.Error())
+		span.SetError(err)
+		s.errProcessing(resp, err)
+		return
+	}
+
+	// Missing subject counts as a mismatch: empty sub does not pass introspection.
+	subject, _ := accessor.Subject(req.Context())
+	if subject != userID {
+		err := errors.Wrap(entities.ErrForbidden, "token subject does not match the requested user")
+		slog.Warn("mentor groups request denied",
+			slog.String("subject", subject), slog.String("requestedUserID", userID))
 		span.SetError(err)
 		s.errProcessing(resp, err)
 		return

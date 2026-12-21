@@ -23,7 +23,7 @@
 ## What Changes
 
 - **depguard** в `.golangci.yml` кодирует правила импортов `AGENTS.md` для всех четырёх сервисов, включая изоляцию `port` и `adapter`; `CommandFactory` переносится из `auth/internal/port` в `cases`; пустой импорт из Postgres-адаптера question удаляется.
-- **Health.** Каждый сервис получает отдельный порт состояния в toolkit (`toolkit/pkg/port/health`): `GET /health/live` и `GET /health/ready` вне бизнес-портов и их middleware; readiness проверяет зависимости сервиса, сервисная зависимость — по её живости; бизнес-порты проверок состояния не отдают. Механизм одинаков для всех четырёх сервисов, включая notificationhub без HTTP-порта. Docker Compose считает контейнер здоровым по `/health/ready`.
+- **Health.** Каждый сервис получает отдельный порт состояния в toolkit (`toolkit/pkg/port/health`): `GET /health/live` и `GET /health/ready` вне бизнес-портов и их middleware; readiness проверяет зависимости сервиса, сервисная зависимость — по её живости; бизнес-HTTP-порты проверки состояния не отдают. Механизм одинаков для всех четырёх сервисов, включая notificationhub без HTTP-порта. Docker Compose считает контейнер здоровым по `/health/ready`.
 - **Миграции.** Миграции PostgreSQL выполняет сервис `postgres-migrate` в compose; приложения, использующие базу, ждут его успешного завершения; в профиле без приложений миграторы запускаются отдельными `run --rm`; команды taskfile и CI больше не вызывают мигратор на хосте.
 - **Моки.** `github.com/golang/mock` заменяется на `go.uber.org/mock v0.6.0`; все 27 моков регенерируются; мок без интерфейса удаляется.
 - **Мёртвый код и ошибки.** Удаляются неиспользуемые пакеты, константы, методы, ключи конфигурации и недостижимые ветки; `ErrReportingServiceStopped` переезжает из `cases` в `entities`.
@@ -47,7 +47,7 @@
 
 ## Impact
 
-- **toolkit**: `pkg/port/health` (новый пакет: порт состояния, интерфейс `Checker`, зонд живости), `pkg/port/nats` и `pkg/broker/nats/publisher` (`Ready`), `pkg/cron` (переименование). `pkg/port/http`, `pkg/port/grpc`, `pkg/httpx` и клиенты `auth`/`question` не меняются.
+- **toolkit**: `pkg/port/health` (новый пакет: порт состояния, зонд живости), `pkg/port/nats` и `pkg/broker/nats/publisher` (`Ready`), `pkg/cron` (переименование). `pkg/port/http`, `pkg/port/grpc`, `pkg/httpx` и клиенты `auth`/`question` не меняются.
 - **wiring** всех сервисов: `auth/pkg/application`, `question/pkg/application`, `reporting/pkg/application`, `notificationhub/pkg/application`; адаптеры `auth/.../storage/postgres`, `question/.../storage/postgres` (`Ready`); `*/internal/adapter/config` и `deployment/*.yaml` всех четырёх сервисов (порт состояния), а в question и reporting — адреса состояния зависимостей.
 - **auth**: `internal/port/command_factory.go` → `internal/cases`; импорты `internal/port/http/public`, `internal/port/grpc/private`, `internal/adapter/introspector`, `pkg/application`; тесты этих пакетов переключаются на мок `internal/cases/testdata`.
 - **Инфраструктура разработки**: `.golangci.yml`, `go.mod`/`go.sum`, 27 файлов моков в `*/testdata/` и 23 тестовых файла с импортом `gomock`; `docker-compose.yml`, `taskfile.yml`, `.github/workflows/ci.yml`, `.github/actions/setup-environment/action.yml`; `dockerfile` и `toolkit/nats/migrations/dockerfile` (теги базовых образов).

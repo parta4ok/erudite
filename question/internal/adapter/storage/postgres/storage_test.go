@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
 	"github.com/jackc/pgx/v5/pgxpool"
 	cryptoprocessing "github.com/parta4ok/kvs/question/internal/adapter/generator/crypto_processing"
 	"github.com/parta4ok/kvs/question/internal/adapter/storage/postgres"
@@ -19,6 +18,7 @@ import (
 	"github.com/parta4ok/kvs/question/internal/entities/event"
 	"github.com/parta4ok/kvs/question/internal/entities/testdata"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 var (

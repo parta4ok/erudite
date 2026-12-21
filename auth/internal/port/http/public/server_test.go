@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi"
-	"github.com/golang/mock/gomock"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
 	public "github.com/parta4ok/kvs/auth/internal/port/http/public"
@@ -16,6 +15,7 @@ import (
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestServer_GetMentorGroups(t *testing.T) {

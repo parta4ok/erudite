@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
 	private "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
 	porttestdata "github.com/parta4ok/kvs/auth/internal/port/testdata"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestAuthService_GetLinkedUsers(t *testing.T) {

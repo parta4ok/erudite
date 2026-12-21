@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	"github.com/parta4ok/kvs/auth/internal/adapter/introspector"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
@@ -13,6 +12,7 @@ import (
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestCommandIntrospector_New(t *testing.T) {

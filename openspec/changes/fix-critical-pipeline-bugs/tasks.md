@@ -16,7 +16,7 @@
 - [x] 2.1 `auth/internal/adapter/storage/postgres/storage.go`, `GetMentorGroups`: ментор без групп получает непустой срез длины 0 без ошибки; запрос студентов не выполняется (D3). Проверка: L1-тест; `task l1_test`
 - [x] 2.2 `auth/internal/port/http/public/server.go`, `GetMentorGroups`: субъект токена не совпадает с `user_id` — 403 до вызова команды; совпадает — 200 с массивом (D2). Проверка: изолированные тесты (`httptest`, мок `port/testdata`, claims в контексте запроса) — чужой идентификатор, отсутствие claims, свой идентификатор
 - [x] 2.3 `auth/internal/port/grpc/private/server.go`, `GetMentorGroups`: ментор без групп получает пустой `Groups` и пустой `Error` (D3). Проверка: изолированный тест с моками `port/testdata` и `entities/testdata` — обработчик не меняется, тест сразу зелёный и подтверждает неизменность gRPC-ответа
-- [ ] 2.4 `test/l2/auth_l2_test.go`: ментор B запрашивает группы ментора A — 403; ментор без групп — 200 и `[]` (D2, D3). Проверка: `go vet -tags=KVS_TEST_L2 ./...`; прогон — в CI
+- [x] 2.4 `test/l2/auth_l2_test.go`: ментор B запрашивает группы ментора A — 403; ментор без групп — 200 и `[]` (D2, D3). Проверка: `go vet -tags=KVS_TEST_L2 ./...`; прогон — в CI
 - [x] 2.5 `taskfile.yml`, `swag_gen_auth`: добавить `--exclude internal/adapter` (D10). Проверка (swag v1.16.4): на неизменённых аннотациях `task swag_gen_auth` оставляет пустым `git diff -- api/http/v1/auth/swagger.json`. Отдельный коммит tooling
 - [x] 2.6 `auth/internal/port/http/public/server.go`: убрать `@Failure 404` из аннотации `GetMentorGroups`; выполнить `task swag_gen_auth`, результат — `api/http/v1/auth/swagger.json` (D10). Проверка: дифф `swagger.json` содержит только ответ 404 у `/auth/v1/{user_id}/mentor-groups`
 - [x] 2.7 `docs/auth/docs.md`: в разделе HTTP API описан `GET /auth/v1/{user_id}/mentor-groups` — право `mentor`, только свои группы, пустой массив вместо 404 (D2, D3). Проверка: текст соответствует 2.1–2.3
@@ -34,11 +34,11 @@ L2-теста для отчёта сессии нет — обоснование
 
 Юнит-тестов нет: `os.Exit` и запись файла в CI проверяются командами. Тестировщику в этой группе писать нечего.
 
-- [ ] 4.1 `.github/actions/setup-environment/action.yml`: `.env` содержит обе переменные — вторая строка дописывает файл (D8). Проверка: в диффе `>>`; job L2 в CI зелёный
+- [x] 4.1 `.github/actions/setup-environment/action.yml`: `.env` содержит обе переменные — вторая строка дописывает файл (D8). Проверка: в диффе `>>`; job L2 в CI зелёный
 - [x] 4.2 `toolkit/nats/migrations/cmd/main.go`: ветки `up`, `down` и неизвестного режима завершаются с кодом 1 (D9). Проверка: `docker compose --profile l1 run --rm -e MIGRATION_MODE=bogus nats-migrations; echo $?` — до правки 0, после 1
 
 ## 5. Интеграционные проверки
 
 - [x] 5.1 `go build ./... && go vet ./... && golangci-lint run -c ./.golangci.yml ./... && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `grep -rn 'panic("not implemented")' --include="*.go" --exclude="*_test.go" .` — пусто
 - [x] 5.2 `go vet -tags=KVS_TEST_L2 ./...`, `task l1_test`, `task swag_gen_auth && git status --porcelain api/` (вывод пуст) — зелёные
-- [ ] 5.3 CI на PR зелёный (L1, L2)
+- [x] 5.3 CI на PR зелёный (L1, L2)

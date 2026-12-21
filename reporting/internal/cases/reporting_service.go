@@ -13,11 +13,6 @@ import (
 	"github.com/pkg/errors"
 )
 
-var (
-	ErrReportingServiceStopped = errors.New(
-		"service has stopped and the operation cannot be completed")
-)
-
 type ReportingService struct {
 	broker         MessageBroker
 	representer    entities.Representer
@@ -147,7 +142,7 @@ func (service *ReportingService) Stop() error {
 	})
 
 	if !stopped {
-		return errors.Wrap(ErrReportingServiceStopped, "service already stopped")
+		return errors.Wrap(entities.ErrReportingServiceStopped, "service already stopped")
 	}
 
 	return nil
@@ -207,7 +202,7 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 	select {
 	case service.tasks <- fn:
 	case <-service.stopChan:
-		err := ErrReportingServiceStopped
+		err := entities.ErrReportingServiceStopped
 		span.SetError(err)
 		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
 		return errors.Wrap(err, "GetPassedTopicsByGroups")
@@ -282,7 +277,7 @@ func (service *ReportingService) DeliverySessionResult(
 	select {
 	case service.tasks <- fn:
 	case <-service.stopChan:
-		err := ErrReportingServiceStopped
+		err := entities.ErrReportingServiceStopped
 		span.SetError(err)
 		slog.Error("DeliverySessionResult", "error", err.Error())
 		return errors.Wrap(err, "DeliverySessionResult")

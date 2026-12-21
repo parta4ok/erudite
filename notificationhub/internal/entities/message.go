@@ -6,10 +6,6 @@ const (
 	ReportShortPassword   = MessageType("report.short_password")
 )
 
-const (
-	HTTPFormat = Format("http")
-)
-
 type MessageType string
 type Format string
 

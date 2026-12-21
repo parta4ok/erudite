@@ -20,10 +20,6 @@ var (
 	_ common.Storage = (*Storage)(nil)
 )
 
-const (
-	DefaultTopicLimit = 10
-)
-
 type Storage struct {
 	db     *pgxpool.Pool
 	once   sync.Once
@@ -574,12 +570,6 @@ func (s *Storage) GetMentorGroups(ctx context.Context, mentorID string) (
 
 	rows, err := s.db.Query(ctx, query, params...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = errors.Wrapf(entities.ErrNotFound, "no groups found for mentor with id='%s'",
-				mentorID)
-			slog.Warn(err.Error(), slog.String("mentorID", mentorID))
-			return nil, err
-		}
 		err = errors.Wrapf(entities.ErrInternal, "query groups failure: %v", err)
 		slog.Error("query groups failure", "error", err.Error())
 		span.SetError(err)
@@ -620,10 +610,6 @@ func (s *Storage) GetMentorGroups(ctx context.Context, mentorID string) (
 	queryStudents := `SELECT uid, name, fullname, group_id FROM auth.users WHERE group_id = ANY($1)`
 	rowsStudents, err := s.db.Query(ctx, queryStudents, gids)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			slog.Info("GetMentorsGroups completed with no students")
-			return groups, nil
-		}
 		err = errors.Wrapf(entities.ErrInternal, "query students failure: %v", err)
 		slog.Error("query students failure", "error", err.Error())
 		span.SetError(err)
@@ -718,10 +704,6 @@ func (s *Storage) GetAllGroups(ctx context.Context) ([]*entities.Group, error) {
 	queryStudents := `SELECT uid, name, fullname, group_id FROM auth.users WHERE group_id = ANY($1)`
 	rowsStudents, err := s.db.Query(ctx, queryStudents, gids)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			slog.Info("GetAllGroups completed with no students")
-			return groups, nil
-		}
 		err = errors.Wrapf(entities.ErrInternal, "query students failure: %v", err)
 		slog.Error("query students failure", "error", err.Error())
 		span.SetError(err)

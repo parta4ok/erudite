@@ -5,8 +5,10 @@ import (
 )
 
 var (
-	ErrInvalidParam = errors.New("invalid param")
-	ErrInternal     = errors.New("internal error")
-	ErrForbidden    = errors.New("forbidden")
-	ErrNotFound     = errors.New("not found")
+	ErrInvalidParam            = errors.New("invalid param")
+	ErrInternal                = errors.New("internal error")
+	ErrForbidden               = errors.New("forbidden")
+	ErrNotFound                = errors.New("not found")
+	ErrReportingServiceStopped = errors.New(
+		"service has stopped and the operation cannot be completed")
 )

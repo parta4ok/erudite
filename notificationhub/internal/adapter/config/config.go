@@ -66,14 +66,6 @@ func (cfg *Config) GetServiceVersion() string {
 	return cfg.viper.GetString("notificationhub.logging.service_version")
 }
 
-func (cfg *Config) GetAuthConn() string {
-	return cfg.viper.GetString("auth_service.address")
-}
-
-func (cfg *Config) GetEventTimeout() time.Duration {
-	return cfg.viper.GetDuration("nats.event_timeout")
-}
-
 func (cfg *Config) GetNatsURL() string {
 	return cfg.viper.GetString("nats.url")
 }

@@ -136,10 +136,6 @@ func (cfg *Config) GetNatsURL() string {
 	return cfg.viper.GetString("nats.url")
 }
 
-func (cfg *Config) GetNatsSubject() string {
-	return cfg.viper.GetString("nats.subject")
-}
-
 func (cfg *Config) ServiceName() string {
 	return cfg.GetServiceName()
 }

@@ -7,10 +7,6 @@ import (
 	"github.com/pkg/errors"
 )
 
-const (
-	DefaultTopicTimeLimit = time.Minute * 10
-)
-
 var (
 	_ SessionState = (*InitSessionState)(nil)
 )

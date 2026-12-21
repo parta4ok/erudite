@@ -188,8 +188,6 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 	query := `INSERT INTO kvs.sessions (session_id, user_id, state, topics`
 
 	switch sessionStatus {
-	case entities.InitState:
-		query += s.makeInitStateSessionQuery()
 	case entities.ActiveState:
 		query += s.makeActiveStateSessionQuery()
 
@@ -280,6 +278,12 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 
 		parameters = append(parameters, questionsIDs, startedAt, answersListJSON, isExpired,
 			sesseionResult.IsSuccess, sesseionResult.Grade)
+
+	default:
+		err := errors.Wrapf(entities.ErrInvalidState, "session has invalid state: %s", sessionStatus)
+		slog.Error("session has invalid state", "error", err.Error())
+		span.SetError(err)
+		return err
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -572,12 +576,6 @@ func (s *Storage) processingQuestionsRows(_ context.Context, rows pgx.Rows) ([]e
 	return questions, nil
 }
 
-func (s *Storage) makeInitStateSessionQuery() string {
-	return `
-		) values ($1, $2, $3, $4);
-	`
-}
-
 func (s *Storage) makeActiveStateSessionQuery() string {
 	return `
 		, questions, created_at, duration_limit) values ($1, $2, $3, $4, $5, $6, $7);
@@ -694,11 +692,6 @@ func (s *Storage) GetAllCompletedUserSessions(ctx context.Context, userID string
 
 	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found completed sessions with userID=%s", userID)
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "search completed user sessions failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)
@@ -824,11 +817,6 @@ func (s *Storage) GetPassedUserTopics(ctx context.Context, studentds []string) (
 	topicQuery := `SELECT topic_id, name FROM kvs.topics`
 	rows, err := s.db.Query(ctx, topicQuery)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found existed topics")
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "not found existed topics failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)
@@ -860,11 +848,6 @@ func (s *Storage) GetPassedUserTopics(ctx context.Context, studentds []string) (
 
 	rows, err = s.db.Query(ctx, query, args...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found passed topics for users")
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "search passed users topics failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)

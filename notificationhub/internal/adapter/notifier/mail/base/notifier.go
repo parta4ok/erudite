@@ -16,10 +16,6 @@ import (
 	"github.com/pkg/errors"
 )
 
-const (
-	TitlePrefix = "Session result for student: %s"
-)
-
 var (
 	_ cases.Notifier = (*MailNotifier)(nil)
 )

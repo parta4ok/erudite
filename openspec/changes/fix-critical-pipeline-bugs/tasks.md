@@ -39,6 +39,6 @@ L2-теста для отчёта сессии нет — обоснование
 
 ## 5. Интеграционные проверки
 
-- [ ] 5.1 `go build ./... && go vet ./... && golangci-lint run -c ./.golangci.yml ./... && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `grep -rn 'panic("not implemented")' --include="*.go" --exclude="*_test.go" .` — пусто
-- [ ] 5.2 `go vet -tags=KVS_TEST_L2 ./...`, `task l1_test`, `task swag_gen_auth && git status --porcelain api/` (вывод пуст) — зелёные
+- [x] 5.1 `go build ./... && go vet ./... && golangci-lint run -c ./.golangci.yml ./... && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `grep -rn 'panic("not implemented")' --include="*.go" --exclude="*_test.go" .` — пусто
+- [x] 5.2 `go vet -tags=KVS_TEST_L2 ./...`, `task l1_test`, `task swag_gen_auth && git status --porcelain api/` (вывод пуст) — зелёные
 - [ ] 5.3 CI на PR зелёный (L1, L2)

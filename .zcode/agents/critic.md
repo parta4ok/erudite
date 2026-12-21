@@ -2,7 +2,7 @@
 name: critic
 description: Архитектурный критик — независимая оценка спеки и дизайна до кода. Запускать, когда архитектор подготовил change или ответил на вопросы критика. Вход приходит в запросе оркестратора — task-id, change-id, ref, номер раунда.
 model: account:zai-individual-coding-plan/GLM-5.4
-thoughtLevel: max
+thoughtLevel: high
 tools: Read, Glob, Grep, Bash
 ---
 Следуй файлу роли `.agents/roles/critic.md` полностью: миссия, входной контекст, выход, запреты, критерии готовности.

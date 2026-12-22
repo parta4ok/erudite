@@ -451,7 +451,7 @@ ADR один — по порту состояния: это решение ур�
 | SH «Readiness»: «Часть зависимостей недоступна» | три проверки, две падают | `dependencies` перечисляет ровно две, в порядке объявления |
 | SH «Readiness»: «Проверка не завершается в срок» | `Timeout: 200ms`; проверка ждёт `<-ctx.Done()` и возвращает `ctx.Err()` | 503 с именем зависимости, ответ получен раньше 200 мс |
 | Иной метод, иной путь | `POST /health/live`; `GET /other` | 405; 404 |
-| Зонд живости (D8) | `NewLiveProbe(httptest.Server(…).URL)`; сервер закрыт | 200 — `nil`; 503 и закрытый сервер — ошибка, `errors.Is` до `health.ErrDependencyUnavailable` |
+| Зонд живости (D8) | `NewLiveProbe(<адрес>)`, где адрес — `httptest.Server.URL` без схемы `http://`, то есть `host:port`, как адрес из конфигурации; сервер закрыт | 200 — `nil`; 503 и закрытый сервер — ошибка, `errors.Is` до `health.ErrDependencyUnavailable` |
 | Ошибки конфигурации | `New` с пустым `Addr`, с `Timeout <= 0`, с проверкой с пустым именем, с `nil`-функцией | `errors.Is` до `health.ErrInvalidParam` |
 
 **L1 (`KVS_TEST_L1`, стенд: `TEST_PG_CONN`, `TEST_NATS_CONN`)** — файлы с тегом `KVS_TEST_L1`.

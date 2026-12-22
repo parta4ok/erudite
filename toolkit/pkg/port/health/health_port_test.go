@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,6 +133,7 @@ func TestRouting_MethodAndPath(t *testing.T) {
 }
 
 // Зонд живости (D8): 200 — зависимость жива; иной код и недоступный адрес — ErrDependencyUnavailable.
+// Адрес — host:port, в форме конфигурации (auth_app:8060), без схемы.
 func TestLiveProbe(t *testing.T) {
 	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -151,13 +153,13 @@ func TestLiveProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	probe := NewLiveProbe(okSrv.URL)
+	probe := NewLiveProbe(strings.TrimPrefix(okSrv.URL, "http://"))
 	require.NoError(t, probe(ctx))
 
-	probe = NewLiveProbe(degradedSrv.URL)
+	probe = NewLiveProbe(strings.TrimPrefix(degradedSrv.URL, "http://"))
 	require.ErrorIs(t, probe(ctx), ErrDependencyUnavailable)
 
-	probe = NewLiveProbe(deadSrv.URL)
+	probe = NewLiveProbe(strings.TrimPrefix(deadSrv.URL, "http://"))
 	require.ErrorIs(t, probe(ctx), ErrDependencyUnavailable)
 }
 

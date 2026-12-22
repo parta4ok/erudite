@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	"github.com/parta4ok/kvs/question/internal/port/http/private"
 	privateTestdata "github.com/parta4ok/kvs/question/internal/port/http/private/testdata"
 	"github.com/parta4ok/kvs/question/internal/port/http/public"
 	publicTestdata "github.com/parta4ok/kvs/question/internal/port/http/public/testdata"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 const (

@@ -80,7 +80,7 @@ OpenAPI/gRPC-спецификации сервисов — в [`./api`](./api).
 
 ## Стек
 
-- Go 1.25
+- Go 1.27
 - PostgreSQL 16
 - NATS (JetStream) — асинхронный обмен событиями между сервисами
 - REST (chi) и gRPC — синхронное межсервисное взаимодействие
@@ -93,7 +93,7 @@ OpenAPI/gRPC-спецификации сервисов — в [`./api`](./api).
 ## Тестирование
 
 - Unit-тесты — без внешних зависимостей
-- L1 — с поднятым контейнером БД (`task l1_test`)
+- L1 — с контейнерами PostgreSQL и NATS: инфраструктуру поднимает docker compose, миграции применяют сервисы compose `nats-migrations` и `postgres-migrate` (`task l1_test`)
 - L2 — с полным стендом сервисов и инфраструктуры (`task l2_test`)
 
 ## Быстрый старт
@@ -102,12 +102,17 @@ OpenAPI/gRPC-спецификации сервисов — в [`./api`](./api).
 task services:run
 ```
 
-Поднимутся все backend-сервисы, PostgreSQL, NATS и Jaeger, применятся миграции.
+Команда собирает образы, поднимает backend-сервисы, PostgreSQL, NATS и Jaeger, применяет миграции и ждёт готовности стенда (`up --wait`) — код выхода 0 означает, что стенд готов.
 
 - Auth API: http://localhost:8090
 - Question API: http://localhost:8080
 - Reporting API: http://localhost:8070
 - Jaeger UI: http://localhost:16686
+- Порт состояния (`/health/live`, `/health/ready`):
+    - auth: http://127.0.0.1:8060
+    - question: http://127.0.0.1:8061
+    - reporting: http://127.0.0.1:8062
+    - notificationhub: http://127.0.0.1:8063
 
 ### Учётная запись администратора по умолчанию
 

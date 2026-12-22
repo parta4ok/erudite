@@ -2,7 +2,7 @@
 
 This file provides instructions and context for AI coding agents working on this project.
 
-Project agent rules (roles, spec-driven workflow, architecture, testing, security) are defined in [AGENTS.md](AGENTS.md) — read and follow them.
+Project agent rules (roles, spec-driven workflow, architecture, testing, security) are defined in [AGENTS.md](AGENTS.md) — read and follow them. Build, test and lint commands, and the quick start guide, are in [readme.md](readme.md).
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 
@@ -61,21 +61,3 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - If a required sync or push is blocked, stop and report the exact command and error.
 
 <!-- END BEADS INTEGRATION -->
-
-## Build & Test
-
-_Add your build and test commands here_
-
-```bash
-# Example:
-# npm install
-# npm test
-```
-
-## Architecture Overview
-
-_Add a brief overview of your project architecture_
-
-## Conventions & Patterns
-
-_Add your project-specific conventions here_

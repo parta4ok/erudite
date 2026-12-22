@@ -110,3 +110,9 @@ jobs:
                   docker compose --profile l2 up -d --wait --wait-timeout 120
                   export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
                   docker compose --profile l2 down -v
+
+            - name: Stand state on failure
+              if: failure()
+              run: |
+                  docker compose --profile l2 ps -a
+                  docker compose --profile l2 logs --no-log-prefix --tail 60 auth_app question_app reporting_app notificationhub_app

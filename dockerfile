@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 WORKDIR /common
 
@@ -30,25 +30,25 @@ FROM builder AS reporting_builder
 WORKDIR /common/reporting
 RUN go build -o ./cmd/app/reporting ./cmd/app/main.go
 
-FROM alpine:latest AS question
+FROM alpine:3.25.0 AS question
 WORKDIR /app
 COPY --from=question_builder /common/question/cmd/question_service/question .
 COPY --from=question_builder /common/deployment/question.yaml .
 CMD ["./question", "--config=question.yaml"]
 
-FROM alpine:latest AS auth
+FROM alpine:3.25.0 AS auth
 WORKDIR /app
 COPY --from=auth_builder /common/auth/cmd/app/auth .
 COPY --from=auth_builder /common/deployment/auth.yaml .
 CMD ["./auth", "--config=auth.yaml"]
 
-FROM alpine:latest AS notificationhub
+FROM alpine:3.25.0 AS notificationhub
 WORKDIR /app
 COPY --from=notificationhub_builder /common/notificationhub/cmd/app/notificationhub .
 COPY --from=notificationhub_builder /common/deployment/notificationhub.yaml .
 CMD ["./notificationhub", "--config=notificationhub.yaml"]
 
-FROM alpine:latest AS reporting
+FROM alpine:3.25.0 AS reporting
 WORKDIR /app
 COPY --from=reporting_builder /common/reporting/cmd/app/reporting .
 COPY --from=reporting_builder /common/deployment/reporting.yaml .

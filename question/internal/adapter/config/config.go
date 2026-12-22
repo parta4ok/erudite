@@ -99,8 +99,30 @@ func (cfg *Config) GetPrivateTimeout() time.Duration {
 	return timeout
 }
 
+func (cfg *Config) GetHealthPort() string {
+	return cfg.viper.GetString("kvs.health.port")
+}
+
+func (cfg *Config) GetHealthTimeout() time.Duration {
+	timeoutStr := cfg.viper.GetString("kvs.health.timeout")
+	if timeoutStr == "" {
+		return 5 * time.Second
+	}
+
+	timeout, err := time.ParseDuration(timeoutStr)
+	if err != nil {
+		return 5 * time.Second
+	}
+
+	return timeout
+}
+
 func (cfg *Config) GetAuthConn() string {
 	return cfg.viper.GetString("auth_service.address")
+}
+
+func (cfg *Config) GetAuthHealthAddress() string {
+	return cfg.viper.GetString("auth_service.health_address")
 }
 
 func (cfg *Config) GetNatsURL() string {

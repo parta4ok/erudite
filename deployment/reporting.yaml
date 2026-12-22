@@ -4,6 +4,9 @@ reporting:
         public:
             port: :8070
             timeout: 5s
+    health:
+        port: :8060
+        timeout: 5s
     workers_limit: 5
     async_timeout: 3s
     representer:
@@ -18,8 +21,10 @@ reporting:
     queue_limit: 100
 auth_service:
     address: "auth_app:8091"
+    health_address: "auth_app:8060"
 question_service:
     address: "http://question_app:8081"
+    health_address: "question_app:8060"
 nats:
     url: nats://nats:4222
     subject: sessions.*

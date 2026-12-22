@@ -8,6 +8,9 @@ auth:
         public:
             port: :8090
             timeout: 5s
+    health:
+        port: :8060
+        timeout: 5s
     storage:
         type: postgres
     logging:

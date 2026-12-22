@@ -57,6 +57,24 @@ func (cfg *Config) GetPrivatePort() string {
 	return cfg.viper.GetString("auth.grpc.private.port")
 }
 
+func (cfg *Config) GetHealthPort() string {
+	return cfg.viper.GetString("auth.health.port")
+}
+
+func (cfg *Config) GetHealthTimeout() time.Duration {
+	timeoutStr := cfg.viper.GetString("auth.health.timeout")
+	if timeoutStr == "" {
+		return 5 * time.Second
+	}
+
+	timeout, err := time.ParseDuration(timeoutStr)
+	if err != nil {
+		return 5 * time.Second
+	}
+
+	return timeout
+}
+
 func (cfg *Config) GetLogLevel() string {
 	return cfg.viper.GetString("auth.logging.level")
 }

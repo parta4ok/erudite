@@ -13,7 +13,10 @@ import (
 	"github.com/parta4ok/kvs/notificationhub/internal/port"
 	natsconsumer "github.com/parta4ok/kvs/notificationhub/internal/port/nats"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/health"
 	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
+
+	"github.com/pkg/errors"
 )
 
 const (
@@ -49,11 +52,27 @@ func (app *App) Start() {
 		WithLogger().
 		WithTracer().
 		WithPort(consumerPort).
+		WithPort(app.initHealthPort(consumerPort)).
 		Build()
 
 	if err := baseApp.RunAndAwait(context.Background()); err != nil {
 		app.panic(err)
 	}
+}
+
+func (app *App) initHealthPort(consumer *natsport.Port) *health.Port {
+	slog.Info("init health port started")
+
+	healthPort, err := health.New(
+		health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()},
+		health.Check{Name: "nats", Check: consumer.Ready},
+	)
+	if err != nil {
+		err := errors.Wrap(err, "new health port init failure")
+		app.panic(err)
+	}
+
+	return healthPort
 }
 
 func (app *App) initTelegramNotifier(nextNotifier cases.Notifier) cases.Notifier {

@@ -22,6 +22,7 @@ import (
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	grpcport "github.com/parta4ok/kvs/toolkit/pkg/port/grpc"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/health"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 
 	"github.com/pkg/errors"
@@ -48,7 +49,8 @@ func (app *App) Start() {
 	provider := app.initJWTProvider()
 	hasher := app.initHasher()
 	generator := app.initGenerator()
-	messageBroker := app.initBroker()
+	pub := app.initNatsPub()
+	messageBroker := app.initBroker(pub)
 
 	commandFactory := app.initCommandFactory(storage, provider, hasher, generator, messageBroker)
 
@@ -60,6 +62,7 @@ func (app *App) Start() {
 		WithTracer().
 		WithPort(privatePort).
 		WithPort(publicPort).
+		WithPort(app.initHealthPort(storage, pub)).
 		Build()
 
 	if err := baseApp.RunAndAwait(context.Background()); err != nil {
@@ -67,10 +70,25 @@ func (app *App) Start() {
 	}
 }
 
-func (app *App) initBroker() common.MessageBroker {
+func (app *App) initHealthPort(storage *postgres.Storage, pub *publisher.Publisher) *health.Port {
+	slog.Info("init health port started")
+
+	healthPort, err := health.New(
+		health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()},
+		health.Check{Name: "postgres", Check: storage.Ready},
+		health.Check{Name: "nats", Check: pub.Ready},
+	)
+	if err != nil {
+		err := errors.Wrap(err, "new health port init failure")
+		app.panic(err)
+	}
+
+	return healthPort
+}
+
+func (app *App) initBroker(pub *publisher.Publisher) common.MessageBroker {
 	slog.Info("init broker started")
 
-	pub := app.initNatsPub()
 	broker, err := natsbroker.NewPublisher(pub)
 	if err != nil {
 		app.panic(err)
@@ -79,10 +97,10 @@ func (app *App) initBroker() common.MessageBroker {
 	return broker
 }
 
-func (app *App) initStorage() common.Storage {
+func (app *App) initStorage() *postgres.Storage {
 	slog.Info("init storage started")
 
-	var storage common.Storage
+	var storage *postgres.Storage
 
 	storageType := app.cfg.GetServiceStorageType()
 	connStr := app.cfg.GetStorageConnStr(storageType)

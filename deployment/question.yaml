@@ -7,6 +7,9 @@ kvs:
         private:
             port: :8081
             timeout: 5s
+    health:
+        port: :8060
+        timeout: 5s
     storage:
         type: postgres
     logging:
@@ -28,6 +31,7 @@ postgres:
     connection: postgresql://postgres:password@postgres:5432/knowledge
 auth_service:
     address: "auth_app:8091"
+    health_address: "auth_app:8060"
 nats:
     url: nats://nats:4222
     subject: sessions.result

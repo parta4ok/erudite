@@ -46,6 +46,24 @@ func (cfg *Config) GetMailSenderPort() string {
 	return cfg.viper.GetString("notificationhub.notifiers.email.port")
 }
 
+func (cfg *Config) GetHealthPort() string {
+	return cfg.viper.GetString("notificationhub.health.port")
+}
+
+func (cfg *Config) GetHealthTimeout() time.Duration {
+	timeoutStr := cfg.viper.GetString("notificationhub.health.timeout")
+	if timeoutStr == "" {
+		return 5 * time.Second
+	}
+
+	timeout, err := time.ParseDuration(timeoutStr)
+	if err != nil {
+		return 5 * time.Second
+	}
+
+	return timeout
+}
+
 func (cfg *Config) GetLogLevel() string {
 	return cfg.viper.GetString("notificationhub.logging.level")
 }

@@ -158,14 +158,14 @@ tasks:
     swag_gen_question_public:
         desc: Generate swagger specification for question service (public port)
         cmds:
-            - cd question && swag init -g ./internal/port/http/public/doc.go --output ./internal/port/http/public/ --outputTypes json --parseDependency=false --parseInternal=false --exclude ./internal/port/http/public/
+            - cd question && swag init -g ./internal/port/http/public/doc.go --output ./internal/port/http/public/ --outputTypes json --parseDependency=false --parseInternal=false --exclude ./internal/port/http/private
             - mkdir -p api/http/v1/question/public
             - mv question/internal/port/http/public/swagger.json api/http/v1/question/public/
 
     swag_gen_question_private:
         desc: Generate swagger specification for question service (private port)
         cmds:
-            - cd question && swag init -g ./internal/port/http/private/doc.go --output ./internal/port/http/private/ --outputTypes json --parseDependency=false --parseInternal=false --exclude ./internal/port/http/private
+            - cd question && swag init -g ./internal/port/http/private/doc.go --output ./internal/port/http/private/ --outputTypes json --parseDependency=false --parseInternal=false --exclude ./internal/port/http/public
             - mkdir -p api/http/v1/question/private
             - mv question/internal/port/http/private/swagger.json api/http/v1/question/private/
 

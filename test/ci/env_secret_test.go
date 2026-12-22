@@ -248,6 +248,12 @@ func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+	// Без bash поведенческую часть проверить нельзя: builder-стадия
+	// dockerfile — alpine, где его нет; тест обязателен там, где bash есть.
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash не установлен — builder-стадия dockerfile на alpine; поведенческая проверка выполняется там, где bash есть")
+	}
 	for _, b := range targets {
 		script := render(b.script)
 		envVars := stepEnv(stepScope(content, b.line))
@@ -260,7 +266,7 @@ func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 			}
 		}
 
-		cmd := exec.Command("bash", "-e", "-c", script)
+		cmd := exec.Command(bash, "-e", "-c", script)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), envSlice(envVars)...)
 		out, err := cmd.CombinedOutput()

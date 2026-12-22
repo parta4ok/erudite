@@ -40,6 +40,10 @@ func NewPublisher(natsUrl string) (*Publisher, error) {
 	}, nil
 }
 
+func (publisher *Publisher) Ready(ctx context.Context) error {
+	panic("not implemented")
+}
+
 func (publisher *Publisher) Publish(ctx context.Context, subject string, message []byte) error {
 	slog.Info("Publisher get event for publish in stream",
 		slog.String("subject", subject),

@@ -150,6 +150,10 @@ func (p *Port) Stop(_ context.Context) error {
 	return nil
 }
 
+func (p *Port) Ready(ctx context.Context) error {
+	panic("not implemented")
+}
+
 func (p *Port) Type() string {
 	return p.portType
 }

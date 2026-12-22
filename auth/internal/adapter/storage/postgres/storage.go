@@ -61,6 +61,10 @@ func (s *Storage) Close() {
 	})
 }
 
+func (s *Storage) Ready(ctx context.Context) error {
+	panic("not implemented")
+}
+
 func (s *Storage) GetUserByID(ctx context.Context, userID string) (*entities.User, error) {
 	slog.Info("Get user by userID started")
 	ctx, _, cancel := tracer.Start(ctx, "GetUserByIDPostgresSpan")

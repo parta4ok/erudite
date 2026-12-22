@@ -84,6 +84,10 @@ func (s *Storage) Close() {
 	})
 }
 
+func (s *Storage) Ready(ctx context.Context) error {
+	panic("not implemented")
+}
+
 func (s *Storage) GetTopics(ctx context.Context) ([]string, error) {
 	slog.Info("GetTopics started")
 	ctx, span, cancel := tracer.Start(ctx, "GetTopicsPostgresSpan")

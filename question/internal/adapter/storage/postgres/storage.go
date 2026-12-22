@@ -85,7 +85,10 @@ func (s *Storage) Close() {
 }
 
 func (s *Storage) Ready(ctx context.Context) error {
-	panic("not implemented")
+	if err := s.db.Ping(ctx); err != nil {
+		return errors.Wrapf(entities.ErrInternal, "postgres ping failure: %v", err)
+	}
+	return nil
 }
 
 func (s *Storage) GetTopics(ctx context.Context) ([]string, error) {

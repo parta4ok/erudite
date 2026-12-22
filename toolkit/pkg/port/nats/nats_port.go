@@ -13,7 +13,10 @@ import (
 
 var _ toolkitport.BasePort = (*Port)(nil)
 
-var ErrInvalidParam = errors.New("invalid param")
+var (
+	ErrInvalidParam = errors.New("invalid param")
+	ErrInternal     = errors.New("internal error")
+)
 
 const (
 	defaultFetchBatch   = 10
@@ -150,8 +153,12 @@ func (p *Port) Stop(_ context.Context) error {
 	return nil
 }
 
-func (p *Port) Ready(ctx context.Context) error {
-	panic("not implemented")
+func (p *Port) Ready(_ context.Context) error {
+	nc := p.nc.Load()
+	if nc == nil || !nc.IsConnected() {
+		return errors.WithMessage(ErrInternal, "nats connection is not established")
+	}
+	return nil
 }
 
 func (p *Port) Type() string {

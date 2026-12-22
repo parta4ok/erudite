@@ -162,17 +162,17 @@ func (mr *MockSessionStateMockRecorder) IsExpired() *gomock.Call {
 }
 
 // SetQuestions mocks base method.
-func (m *MockSessionState) SetQuestions(qestions map[string]entities.Question, duration time.Duration) error {
+func (m *MockSessionState) SetQuestions(questions map[string]entities.Question, duration time.Duration) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetQuestions", qestions, duration)
+	ret := m.ctrl.Call(m, "SetQuestions", questions, duration)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // SetQuestions indicates an expected call of SetQuestions.
-func (mr *MockSessionStateMockRecorder) SetQuestions(qestions, duration any) *gomock.Call {
+func (mr *MockSessionStateMockRecorder) SetQuestions(questions, duration any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetQuestions", reflect.TypeOf((*MockSessionState)(nil).SetQuestions), qestions, duration)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetQuestions", reflect.TypeOf((*MockSessionState)(nil).SetQuestions), questions, duration)
 }
 
 // SetUserAnswer mocks base method.

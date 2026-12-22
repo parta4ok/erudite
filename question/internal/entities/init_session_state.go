@@ -28,13 +28,13 @@ func (state *InitSessionState) GetStatus() string {
 	return InitState
 }
 
-func (state *InitSessionState) SetQuestions(qestions map[string]Question,
+func (state *InitSessionState) SetQuestions(questions map[string]Question,
 	duration time.Duration) error {
-	if len(qestions) == 0 {
+	if len(questions) == 0 {
 		return errors.Wrap(ErrInvalidParam, "questions for selected topics not changed")
 	}
 
-	activeState := NewActiveSessionState(qestions, state.stateHolder, duration)
+	activeState := NewActiveSessionState(questions, state.stateHolder, duration)
 	state.stateHolder.ChangeState(activeState)
 
 	return nil

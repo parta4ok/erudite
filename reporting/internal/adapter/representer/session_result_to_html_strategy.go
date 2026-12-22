@@ -24,7 +24,7 @@ func (strategy *SessionResultToHTMLStrategy) Apply(format entities.Format,
 		strings.Contains(reportType.String(), entities.SessionResultType)
 }
 
-func (strategy *SessionResultToHTMLStrategy) Proccess(report entities.Report) ([]byte, error) {
+func (strategy *SessionResultToHTMLStrategy) Process(report entities.Report) ([]byte, error) {
 	sessionResultReport, ok := report.(*entities.SessionResult)
 	if !ok {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "expected *entities.SessionResult")

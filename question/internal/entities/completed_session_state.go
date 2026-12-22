@@ -71,7 +71,7 @@ func (state *CompletedSessionState) processingResult() (*SessionResult, error) {
 		question, ok := state.questions[userAnswer.questionID]
 		if !ok {
 			return nil, errors.Wrapf(ErrInvalidParam,
-				"user anwer has invalid question id: %s", userAnswer.questionID)
+				"user answer has invalid question id: %s", userAnswer.questionID)
 		}
 		if state.isAnswerCorrect(question, userAnswer) {
 			countOfCorrectUserAnswers++
@@ -101,8 +101,8 @@ func (state *CompletedSessionState) processingResult() (*SessionResult, error) {
 	}, nil
 }
 
-func (state *CompletedSessionState) isAnswerCorrect(qusetion Question, answer *UserAnswer) bool {
-	return qusetion.IsAnswerCorrect(answer)
+func (state *CompletedSessionState) isAnswerCorrect(question Question, answer *UserAnswer) bool {
+	return question.IsAnswerCorrect(answer)
 }
 
 func (state *CompletedSessionState) GetSessionDurationLimit() (time.Duration, error) {

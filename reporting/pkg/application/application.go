@@ -187,7 +187,7 @@ func (app *App) initReportingService(
 		authClient,
 		questionClient,
 		app.cfg.GetWorkersLimit(),
-		app.cfg.GetQueueimit(),
+		app.cfg.GetQueueLimit(),
 		app.cfg.GetAsyncTimeout(),
 	)
 	if err != nil {

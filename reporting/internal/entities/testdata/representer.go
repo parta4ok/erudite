@@ -40,17 +40,17 @@ func (m *MockRepresenter) EXPECT() *MockRepresenterMockRecorder {
 	return m.recorder
 }
 
-// CovertToFormat mocks base method.
-func (m *MockRepresenter) CovertToFormat(format entities.Format, report entities.Report) ([]byte, error) {
+// ConvertToFormat mocks base method.
+func (m *MockRepresenter) ConvertToFormat(format entities.Format, report entities.Report) ([]byte, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CovertToFormat", format, report)
+	ret := m.ctrl.Call(m, "ConvertToFormat", format, report)
 	ret0, _ := ret[0].([]byte)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// CovertToFormat indicates an expected call of CovertToFormat.
-func (mr *MockRepresenterMockRecorder) CovertToFormat(format, report any) *gomock.Call {
+// ConvertToFormat indicates an expected call of ConvertToFormat.
+func (mr *MockRepresenterMockRecorder) ConvertToFormat(format, report any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CovertToFormat", reflect.TypeOf((*MockRepresenter)(nil).CovertToFormat), format, report)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConvertToFormat", reflect.TypeOf((*MockRepresenter)(nil).ConvertToFormat), format, report)
 }

@@ -57,18 +57,18 @@ func (mr *MockStorageMockRecorder) GetAllCompletedUserSessions(ctx, userID any) 
 }
 
 // GetPassedUserTopics mocks base method.
-func (m *MockStorage) GetPassedUserTopics(ctx context.Context, studentds []string) (map[string][]*entities.Topic, error) {
+func (m *MockStorage) GetPassedUserTopics(ctx context.Context, students []string) (map[string][]*entities.Topic, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPassedUserTopics", ctx, studentds)
+	ret := m.ctrl.Call(m, "GetPassedUserTopics", ctx, students)
 	ret0, _ := ret[0].(map[string][]*entities.Topic)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetPassedUserTopics indicates an expected call of GetPassedUserTopics.
-func (mr *MockStorageMockRecorder) GetPassedUserTopics(ctx, studentds any) *gomock.Call {
+func (mr *MockStorageMockRecorder) GetPassedUserTopics(ctx, students any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPassedUserTopics", reflect.TypeOf((*MockStorage)(nil).GetPassedUserTopics), ctx, studentds)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPassedUserTopics", reflect.TypeOf((*MockStorage)(nil).GetPassedUserTopics), ctx, students)
 }
 
 // GetQuestions mocks base method.

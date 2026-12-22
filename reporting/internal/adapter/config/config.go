@@ -108,7 +108,7 @@ func (cfg *Config) GetAsyncTimeout() time.Duration {
 	return cfg.viper.GetDuration("reporting.async_timeout")
 }
 
-func (cfg *Config) GetQueueimit() int {
+func (cfg *Config) GetQueueLimit() int {
 	return cfg.viper.GetInt("reporting.queue_limit")
 }
 

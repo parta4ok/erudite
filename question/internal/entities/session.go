@@ -105,8 +105,8 @@ func (s *Session) ChangeState(state SessionState) {
 	s.state = state
 }
 
-func (s *Session) SetQuestions(qestions map[string]Question, duration time.Duration) error {
-	return s.state.SetQuestions(qestions, duration)
+func (s *Session) SetQuestions(questions map[string]Question, duration time.Duration) error {
+	return s.state.SetQuestions(questions, duration)
 }
 
 func (s *Session) SetUserAnswer(answers []*UserAnswer) error {

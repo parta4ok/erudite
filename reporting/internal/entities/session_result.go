@@ -96,6 +96,6 @@ func (sr *SessionResult) SetMessageType() {
 }
 
 func (sr *SessionResult) tuneFullname(fullname string) string {
-	splitted := strings.Split(fullname, " ")
-	return strings.Join(splitted, "_")
+	parts := strings.Split(fullname, " ")
+	return strings.Join(parts, "_")
 }

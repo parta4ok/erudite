@@ -81,14 +81,14 @@ func (cmd *DynamicRegisterCommand) Exec(ctx context.Context) (*entities.CommandR
 	}
 
 	if !slices.Contains(DefaultProviders, cmd.provider) {
-		err := errors.Wrapf(entities.ErrInvalidParam, "provider %s is not is not avaliable", cmd.provider)
+		err := errors.Wrapf(entities.ErrInvalidParam, "provider %s is not available", cmd.provider)
 		span.SetError(err)
 		return nil, err
 	}
 
 	combination, err := rand.Int(rand.Reader, big.NewInt(10000))
 	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "generateted big int failure: %v", err)
+		err := errors.Wrapf(entities.ErrInternal, "generated big int failure: %v", err)
 		span.SetError(err)
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (cmd *DynamicRegisterCommand) Exec(ctx context.Context) (*entities.CommandR
 
 	registrationID, err := cmd.generator.Generate(ctx)
 	if err != nil {
-		err := errors.Wrap(err, "generateted sessionID failure")
+		err := errors.Wrap(err, "generated sessionID failure")
 		span.SetError(err)
 		return nil, err
 	}

@@ -77,7 +77,7 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 
 	if err := c.service.SendMessage(ctx, event); err != nil {
 		if nakErr := msg.Nak(); nakErr != nil {
-			slog.Error("Failed to nak buiseness message", "error", nakErr.Error())
+			slog.Error("Failed to nak business message", "error", nakErr.Error())
 		}
 		slog.Error("send message", "error", err.Error())
 		return err

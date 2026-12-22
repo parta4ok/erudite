@@ -58,15 +58,15 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 
 	isHash, err := command.hasher.IsHash(ctx, command.password, user.PasswordHash)
 	if err != nil {
-		err = errors.Wrap(err, "IsHash failire")
-		slog.Error("IsHash failire", "error", err.Error())
+		err = errors.Wrap(err, "IsHash failure")
+		slog.Error("IsHash failure", "error", err.Error())
 		span.SetError(err)
 		return nil, err
 	}
 
 	if !isHash {
-		err = errors.Wrapf(entities.ErrInvalidPassword, "approvePassword failire: %v", err)
-		slog.Error("approvePassword failire", "error", err.Error())
+		err = errors.Wrapf(entities.ErrInvalidPassword, "approvePassword failure: %v", err)
+		slog.Error("approvePassword failure", "error", err.Error())
 		span.SetError(err)
 		return nil, err
 	}

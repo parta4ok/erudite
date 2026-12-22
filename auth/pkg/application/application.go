@@ -7,8 +7,8 @@ import (
 	"os"
 
 	"github.com/parta4ok/kvs/auth/internal/adapter/config"
-	"github.com/parta4ok/kvs/auth/internal/adapter/generator/google"
-	"github.com/parta4ok/kvs/auth/internal/adapter/hasher/bcryption"
+	"github.com/parta4ok/kvs/auth/internal/adapter/generator/uuid"
+	"github.com/parta4ok/kvs/auth/internal/adapter/hasher/bcrypt"
 	"github.com/parta4ok/kvs/auth/internal/adapter/introspector"
 	jwtprovider "github.com/parta4ok/kvs/auth/internal/adapter/jwt_provider"
 	natsbroker "github.com/parta4ok/kvs/auth/internal/adapter/message_broker/nats"
@@ -104,7 +104,7 @@ func (app *App) initStorage() common.Storage {
 func (app *App) initHasher() common.Hasher {
 	slog.Info("init hasher started")
 
-	h, err := bcryption.NewHasher()
+	h, err := bcrypt.NewHasher()
 	if err != nil {
 		err := errors.Wrap(err, "hasher init failure")
 		app.panic(err)
@@ -116,7 +116,7 @@ func (app *App) initHasher() common.Hasher {
 func (app *App) initGenerator() common.IDGenerator {
 	slog.Info("init generator started")
 
-	g, err := google.NewGenerator()
+	g, err := uuid.NewGenerator()
 	if err != nil {
 		err := errors.Wrap(err, "generator init failure")
 		app.panic(err)

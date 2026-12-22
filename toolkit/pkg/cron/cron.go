@@ -19,7 +19,7 @@ var (
 )
 
 const (
-	croneJobType = "cron_job"
+	cronJobType = "cron_job"
 )
 
 type Scheduler struct {
@@ -68,16 +68,16 @@ func (s *Scheduler) Stop(ctx context.Context) error {
 	select {
 	case err := <-done:
 		if err != nil {
-			slog.Error("shudown failure", "error", err.Error())
+			slog.Error("shutdown failure", "error", err.Error())
 			return errors.Wrapf(ErrScheduler, "shutdown with err: %v", err)
 		}
 		return nil
 	case <-ctx.Done():
-		slog.Error("shudown by context", "error", ctx.Err().Error())
+		slog.Error("shutdown by context", "error", ctx.Err().Error())
 		return ctx.Err()
 	}
 }
 
 func (s *Scheduler) Type() string {
-	return croneJobType
+	return cronJobType
 }

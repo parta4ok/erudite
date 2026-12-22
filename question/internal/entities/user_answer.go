@@ -9,7 +9,7 @@ type UserAnswer struct {
 
 func NewUserAnswer(id string, answer []string) (*UserAnswer, error) {
 	if id == "" {
-		return nil, errors.Wrap(ErrUnprocessibleEntity, "invalid id")
+		return nil, errors.Wrap(ErrUnprocessableEntity, "invalid id")
 	}
 
 	return &UserAnswer{

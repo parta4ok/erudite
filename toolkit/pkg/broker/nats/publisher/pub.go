@@ -16,6 +16,7 @@ var (
 
 type Publisher struct {
 	conn nats.JetStreamContext
+	nc   *nats.Conn
 }
 
 func NewPublisher(natsUrl string) (*Publisher, error) {
@@ -35,6 +36,7 @@ func NewPublisher(natsUrl string) (*Publisher, error) {
 
 	return &Publisher{
 		conn: js,
+		nc:   conn,
 	}, nil
 }
 

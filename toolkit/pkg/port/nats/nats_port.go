@@ -3,6 +3,7 @@ package nats
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -35,7 +36,8 @@ type Port struct {
 	portType string
 	handler  Handler
 
-	nc           *nats.Conn
+	// Соединение пишет горутина Start, читают Ready и Stop — доступ через atomic.
+	nc           atomic.Pointer[nats.Conn]
 	subscription *nats.Subscription
 }
 
@@ -92,7 +94,7 @@ func (p *Port) Start(ctx context.Context) error {
 	if err != nil {
 		return errors.Wrapf(err, "nats connect failure")
 	}
-	p.nc = nc
+	p.nc.Store(nc)
 
 	js, err := nc.JetStream()
 	if err != nil {
@@ -140,8 +142,9 @@ func (p *Port) Stop(_ context.Context) error {
 		}
 	}
 
-	if p.nc != nil {
-		p.nc.Close()
+	if nc := p.nc.Load(); nc != nil {
+		nc.Close()
+		p.nc.Store(nil)
 	}
 
 	return nil

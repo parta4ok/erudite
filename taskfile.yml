@@ -6,6 +6,7 @@ tasks:
             - golangci-lint run -c ./.golangci.yml ./...
 
     grpc:generate:
+        aliases: [proto]
         desc: Generate grpc files
         cmds:
             - protoc --go_out=. --go-grpc_out=. ./api/grpc/v1/auth.proto
@@ -93,8 +94,7 @@ tasks:
         cmds:
             - docker compose --profile services down -v
             - task: services:build
-            - docker compose --profile services up -d
-            - task: postgres:migrate:up
+            - docker compose --profile services up -d --wait --wait-timeout 120
 
     services:down:
         desc: Stop and remove all services containers with volumes
@@ -105,15 +105,15 @@ tasks:
         desc: Restart services without images rebuilding
         cmds:
             - docker compose --profile services down -v
-            - docker compose --profile services up -d
-            - task: postgres:migrate:up
+            - docker compose --profile services up -d --wait --wait-timeout 120
 
     l1_test:
         desc: Run L1 test with container infrastructure
         cmds:
             - docker compose --profile l1 down -v
-            - docker compose --profile l1 up -d
-            - task: postgres:migrate:up
+            - docker compose --profile l1 up -d --wait --wait-timeout 120 postgres nats jaeger
+            - docker compose --profile l1 run --rm nats-migrations
+            - docker compose --profile l1 run --rm postgres-migrate
             - export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L1 ./...
             - docker compose --profile l1 down -v
 
@@ -122,8 +122,7 @@ tasks:
         cmds:
             - docker compose --profile l2 down -v
             - task: services:build
-            - docker compose --profile l2 up -d
-            - task: postgres:migrate:up
+            - docker compose --profile l2 up -d --wait --wait-timeout 120
             - export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
             - docker compose --profile l2 down -v
 
@@ -133,6 +132,7 @@ tasks:
             - go test -race -tags=KVS_TEST_CONCURRENT ./...
 
     swag_gen:
+        aliases: [swagger]
         desc: Generate swagger specification (JSON only)
         cmds:
             - task: swag_gen_question_public

@@ -107,7 +107,6 @@ jobs:
             - name: Run L2 tests
               run: |
                   docker compose --profile l2 down -v
-                  docker compose --profile l2 up -d
-                  task postgres:migrate:up
+                  docker compose --profile l2 up -d --wait --wait-timeout 120
                   export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
                   docker compose --profile l2 down -v

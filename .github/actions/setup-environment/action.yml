@@ -20,7 +20,7 @@ runs:
               MAIL_PASSWORD: ${{ inputs.mail-password }}
               TG_BOT_TOKEN: ${{ inputs.tg-bot-token }}
           run: |
-              echo "MAIL_PASSWORD=$MAIL_PASSWORD" > .env
+              echo "EMAIL_PASSWORD=$MAIL_PASSWORD" > .env
               echo "TG_BOT_TOKEN=$TG_BOT_TOKEN" >> .env
 
         - name: Set up Go

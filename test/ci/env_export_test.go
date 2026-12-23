@@ -34,7 +34,7 @@ var envLoadPlaces = []struct {
 
 type envLoadSite struct {
 	file   string // путь от корня репозитория
-	line   int // 1-based номер строки
+	line   int    // 1-based номер строки
 	loader string
 }
 
@@ -79,11 +79,19 @@ func quoteShort(s string) string {
 	return fmt.Sprintf("%s… (всего %d байт)", q[:limit], len(s))
 }
 
+// yamlDoubleQuote — команда как double-quoted скаляр YAML: экранируются
+// только \ и ", остальное ('$', '#', кавычки, скобки) передаётся как есть.
+func yamlDoubleQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
 // TestEnvExportLoaderPassesExactValues: каждое место загрузки .env перед
 // go test (ci.yml, taskfile.yml) обязано передать переменные следующей за
 // ним команде байт-в-байт — включая пробелы, кавычки, $, обратные кавычки,
 // * и скобки — и ничего не исполнять из значения; пустые строки и
-// комментарии пропускаются.
+// комментарии пропускаются. Места из taskfile.yml проверяются дважды:
+// под bash и под настоящим task — он исполняет команду собственным
+// интерпретатором mvdan/sh, чья семантика отличается от /bin/sh.
 func TestEnvExportLoaderPassesExactValues(t *testing.T) {
 	sites := findEnvLoadSites(t)
 
@@ -107,55 +115,101 @@ func TestEnvExportLoaderPassesExactValues(t *testing.T) {
 	if err != nil {
 		t.Skip("bash не установлен — поведенческая проверка выполняется там, где bash есть")
 	}
+	task, err := exec.LookPath("task")
+	if err != nil {
+		t.Logf("task не установлен — проверка мест taskfile.yml под интерпретатором task пропущена")
+	}
 	for _, s := range sites {
-		checkLoaderPassesExactValues(t, bash, s)
+		checkLoaderPassesExactValues(t, bash, task, s)
 	}
 }
 
-func checkLoaderPassesExactValues(t *testing.T, bash string, s envLoadSite) {
+// loaderProbe — окружение, в котором исполняется извлечённый загрузчик.
+type loaderProbe struct {
+	runtime string // метка для диагностик: bash или task
+	command func(dir string) *exec.Cmd
+}
+
+func checkLoaderPassesExactValues(t *testing.T, bash, taskBin string, s envLoadSite) {
 	t.Helper()
 
-	dir := t.TempDir()
-	// Фиктивный .env: значение-образец теста 7dp (кавычки, $, обратные
-	// кавычки, подстановка команды) плюс значение с пробелами и глобусом;
-	// комментарий и пустая строка загрузчиком пропускаются.
-	content := strings.Join([]string{
-		"ENV_EXPORT_MAIL=" + mailValue,
-		"ENV_EXPORT_SPACED=" + spacedValue,
-		"# комментарий — загрузчик должен его пропустить",
-		"",
-	}, "\n") + "\n"
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(content), 0o600); err != nil {
-		t.Fatalf("запись .env в песочницу: %v", err)
-	}
-
-	// Минимальное окружение: загрузчику нужен только PATH; пустые HOME и
-	// прочие переменные делают диагностику детерминированной.
 	script := s.loader + `; printf '%s\0' "$ENV_EXPORT_MAIL" "$ENV_EXPORT_SPACED"`
-	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(bash, "-c", script)
-	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		t.Errorf("%s:%d: загрузчик уронил оболочку: %v\nstderr:\n%s\nзагрузчик: %s", s.file, s.line, err, stderr.String(), s.loader)
-		return
+	probes := []loaderProbe{
+		{
+			runtime: "bash",
+			command: func(dir string) *exec.Cmd {
+				c := exec.Command(bash, "-c", script)
+				// Минимальное окружение: загрузчику нужен только PATH;
+				// пустые HOME и прочие переменные делают диагностику
+				// детерминированной.
+				c.Env = []string{"PATH=" + os.Getenv("PATH")}
+				return c
+			},
+		},
+	}
+	// Места taskfile.yml исполняются самим task (интерпретатор mvdan/sh):
+	// строка, корректная для bash и dash, может не работать под ним.
+	if taskBin != "" && s.file == "taskfile.yml" {
+		probes = append(probes, loaderProbe{
+			runtime: "task",
+			command: func(dir string) *exec.Cmd {
+				tf := "version: '3'\nsilent: true\ntasks:\n  default:\n    cmds:\n      - " +
+					yamlDoubleQuote(s.loader+` && printf '%s\0' "$ENV_EXPORT_MAIL" "$ENV_EXPORT_SPACED"`) + "\n"
+				if err := os.WriteFile(filepath.Join(dir, "Taskfile.yml"), []byte(tf), 0o600); err != nil {
+					t.Fatalf("запись Taskfile.yml в песочницу: %v", err)
+				}
+				if err := os.MkdirAll(filepath.Join(dir, "home-task"), 0o700); err != nil {
+					t.Fatalf("создание home-task в песочнице: %v", err)
+				}
+				c := exec.Command(taskBin)
+				c.Env = []string{
+					"PATH=" + os.Getenv("PATH"),
+					"HOME=" + filepath.Join(dir, "home-task"),
+				}
+				return c
+			},
+		})
 	}
 
-	parts := bytes.Split(stdout.Bytes(), []byte{0})
-	if len(parts) != 3 { // два значения плюс пустой хвост после завершающего \0
-		t.Fatalf("%s:%d: устройство проверки: ожидалось 3 NUL-разделённых поля, получено %d", s.file, s.line, len(parts))
-	}
-	for _, tc := range []struct{ name, got, want string }{
-		{"ENV_EXPORT_MAIL", string(parts[0]), mailValue},
-		{"ENV_EXPORT_SPACED", string(parts[1]), spacedValue},
-	} {
-		if tc.got != tc.want {
-			t.Errorf("%s:%d: %s доходит до go test искажённой\n получено: %s\nожидаемо: %s\nзагрузчик: %s", s.file, s.line, tc.name, quoteShort(tc.got), quoteShort(tc.want), s.loader)
+	for _, p := range probes {
+		dir := t.TempDir()
+		// Фиктивный .env: значение-образец теста 7dp (кавычки, $, обратные
+		// кавычки, подстановка команды) плюс значение с пробелами и
+		// глобусом; комментарий и пустая строка загрузчиком пропускаются.
+		content := strings.Join([]string{
+			"ENV_EXPORT_MAIL=" + mailValue,
+			"ENV_EXPORT_SPACED=" + spacedValue,
+			"# комментарий — загрузчик должен его пропустить",
+			"",
+		}, "\n") + "\n"
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(content), 0o600); err != nil {
+			t.Fatalf("запись .env в песочницу: %v", err)
 		}
-	}
-	if marks, _ := filepath.Glob(filepath.Join(dir, "pwned_by_*")); len(marks) > 0 {
-		t.Errorf("%s:%d: bash исполнил код из значения секрета (подстановка команды): %v", s.file, s.line, marks)
+
+		cmd := p.command(dir)
+		cmd.Dir = dir
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Errorf("%s:%d [%s]: загрузчик уронил %s: %v\nstderr:\n%s\nзагрузчик: %s", s.file, s.line, p.runtime, p.runtime, err, stderr.String(), s.loader)
+			continue
+		}
+
+		parts := bytes.Split(stdout.Bytes(), []byte{0})
+		if len(parts) != 3 { // два значения плюс пустой хвост после завершающего \0
+			t.Fatalf("%s:%d [%s]: устройство проверки: ожидалось 3 NUL-разделённых поля, получено %d", s.file, s.line, p.runtime, len(parts))
+		}
+		for _, tc := range []struct{ name, got, want string }{
+			{"ENV_EXPORT_MAIL", string(parts[0]), mailValue},
+			{"ENV_EXPORT_SPACED", string(parts[1]), spacedValue},
+		} {
+			if tc.got != tc.want {
+				t.Errorf("%s:%d [%s]: %s доходит до go test искажённой\n получено: %s\nожидаемо: %s\nзагрузчик: %s", s.file, s.line, p.runtime, tc.name, quoteShort(tc.got), quoteShort(tc.want), s.loader)
+			}
+		}
+		if marks, _ := filepath.Glob(filepath.Join(dir, "pwned_by_*")); len(marks) > 0 {
+			t.Errorf("%s:%d [%s]: bash исполнил код из значения секрета (подстановка команды): %v", s.file, s.line, p.runtime, marks)
+		}
 	}
 }

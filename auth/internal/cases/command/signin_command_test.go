@@ -7,6 +7,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -38,6 +39,16 @@ func TestSignInCommand_Exec(t *testing.T) {
 			},
 			wantErr: true,
 			resErr:  errTest,
+		},
+		{
+			// Unknown user is indistinguishable from a wrong password (design D1, point 7).
+			name: "unknown user",
+			stage: stage{
+				GetUserByUsernameSettings: setGetUserByUsername,
+				GetUserByUsernameErr:      errors.Wrap(entities.ErrNotFound, "user not found"),
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidPassword,
 		},
 		{
 			name: "2",
@@ -134,6 +145,25 @@ func TestSignInCommand_Exec(t *testing.T) {
 			require.Equal(it, &entities.CommandResult{Success: true, Message: jwt}, res)
 		})
 	}
+}
+
+// The username is required: a request with only the old `login` field reaches the
+// command with an empty username (spec "Запрос только со старым полем на входе").
+func TestSignInCommand_Exec_EmptyUsername(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	// Storage is not queried.
+	storage := testdata.NewMockStorage(ctrl)
+
+	command := command.NewSignInCommand(storage, testdata.NewMockJWTProvider(ctrl),
+		testdata.NewMockHasher(ctrl), "", "")
+
+	res, err := command.Exec(context.TODO())
+	require.ErrorIs(t, err, entities.ErrInvalidParam)
+	require.Nil(t, res)
 }
 
 func setGetUserByUsername(ctx context.Context, t *testing.T, s *testdata.MockStorage, name string, user *entities.User, err error) {

@@ -5,5 +5,5 @@ package dto
 type StudentsIDsDTO struct {
 	// list of students id
 	// required: true
-	Students []string `json:"students_ids"`
+	Students []string `json:"student_ids"`
 }

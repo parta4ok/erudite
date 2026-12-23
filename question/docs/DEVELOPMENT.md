@@ -18,8 +18,9 @@ go install github.com/go-task/task/v3/cmd/task@latest
 # Установка линтера
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
-# Установка Swagger генератора
-go install github.com/swaggo/swag/cmd/swag@latest
+# Установка Swagger генератора — закреплённая версия из taskfile.yml;
+# команда запускается из корня репозитория
+task contracts:tools
 
 # Установка gomock для генерации моков
 go install go.uber.org/mock/mockgen@v0.6.0

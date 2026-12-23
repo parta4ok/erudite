@@ -58,10 +58,10 @@ func NewIntrospectMiddleware(introspector Introspector,
 				slog.Error("introspection failure", "error", err.Error())
 
 				if errors.Is(err, ErrUnauthorized) {
-					httpx.WriteError(resp, http.StatusUnauthorized, "unauthorized")
+					httpx.WriteStatus(resp, http.StatusUnauthorized)
 					return
 				}
-				httpx.WriteError(resp, http.StatusInternalServerError, "internal error")
+				httpx.WriteStatus(resp, http.StatusInternalServerError)
 				return
 			}
 

@@ -37,7 +37,6 @@ type Port struct {
 	routes      []Route
 	middlewares []func(http.Handler) http.Handler
 
-	router   *chi.Mux
 	server   *http.Server
 	accessor *accessor.RightAccessor
 }
@@ -74,23 +73,34 @@ func NewPort(cfg Config, opts ...Option) (*Port, error) {
 	return p, nil
 }
 
-func (p *Port) Start(_ context.Context) error {
-	p.router = chi.NewMux()
-	p.router.Use(tracer.HTTPServerMiddleware)
-	p.router.Use(p.middlewares...)
-	p.router.Use(p.timeoutMiddleware)
+func (p *Port) handler() http.Handler {
+	router := chi.NewMux()
+	router.Use(tracer.HTTPServerMiddleware)
+	router.Use(p.middlewares...)
+	router.Use(p.timeoutMiddleware)
+
+	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteStatus(w, http.StatusNotFound)
+	})
+	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteStatus(w, http.StatusMethodNotAllowed)
+	})
 
 	for _, r := range p.routes {
 		handler := http.Handler(r.Handler)
 		if len(r.Rights) > 0 {
 			handler = p.requireRights(r.Rights)(handler)
 		}
-		p.router.Method(r.Method, r.Pattern, handler)
+		router.Method(r.Method, r.Pattern, handler)
 	}
 
+	return router
+}
+
+func (p *Port) Start(_ context.Context) error {
 	p.server = &http.Server{
 		Addr:              p.cfg.Addr,
-		Handler:           p.router,
+		Handler:           p.handler(),
 		ReadHeaderTimeout: p.cfg.Timeout,
 		WriteTimeout:      p.cfg.Timeout,
 		IdleTimeout:       p.cfg.Timeout,
@@ -134,11 +144,11 @@ func (p *Port) requireRights(required []string) func(http.Handler) http.Handler 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			allowed, err := p.accessor.HasPermission(r.Context(), required)
 			if err != nil {
-				httpx.WriteError(w, http.StatusInternalServerError, "internal error")
+				httpx.WriteStatus(w, http.StatusInternalServerError)
 				return
 			}
 			if !allowed {
-				httpx.WriteError(w, http.StatusForbidden, "forbidden")
+				httpx.WriteStatus(w, http.StatusForbidden)
 				return
 			}
 			next.ServeHTTP(w, r)

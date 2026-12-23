@@ -5,7 +5,7 @@
 ## Сервисы (гексагональная архитектура, общая у всех)
 
 - `auth`, `question`, `reporting`, `notificationhub`
-- Обработчики: `<svc>/internal/port/` — `http/public`, `http/private` (question), `nats` (reporting, notificationhub), `grpc/private` (auth); health — `toolkit/pkg/port/health`, wiring — `<svc>/pkg/application`
+- Обработчики: `<svc>/internal/port/` — `http/public`, `http/private` (question), `http/httperr` (question — таблица «ошибка → код» сервиса), `nats` (reporting, notificationhub), `grpc/private` (auth); health — `toolkit/pkg/port/health`, wiring — `<svc>/pkg/application`
 - Сценарии и сущности: `<svc>/internal/cases/` (auth: `command`, `common`), `<svc>/internal/entities/`
 - Адаптеры: `<svc>/internal/adapter/` — `storage/postgres`, `message_broker/nats`, `config`; далее по сервисам: auth — `generator/uuid`, `hasher/bcrypt`, `jwt_provider`, `introspector`; question — `generator/crypto_processing`, `introspector/auth_service`; reporting — `auth_service`, `question_service`, `representer`; notificationhub — `notifier/mail`, `notifier/telegram`
 - DTO: `<svc>/pkg/dto`; миграции: `<svc>/deploy/migrations/postgres` (кроме notificationhub); сервисные docs: `<svc>/docs/`
@@ -13,7 +13,7 @@
 ## Общие пакеты
 
 - `toolkit/pkg/`: `accessor`, `application`, `auth` (+`client`), `broker/nats` (`publisher`, `connopt`), `config`, `cron`, `httpx`, `logger`, `middleware`, `question` (+`client`), `tracer`
-- `toolkit/pkg/port/`: `grpc`, `http`, `nats`, `health`
+- `toolkit/pkg/port/`: `grpc`, `http` (+`swaggerassert` — общий помощник контрактных тестов «спецификация = Routes()»), `nats`, `health`
 
 ## Контракты
 

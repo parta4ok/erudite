@@ -6,7 +6,7 @@ import (
 
 var (
 	ErrInvalidParam        = errors.New("invalid param")
-	ErrUnprocessableEntity = errors.New("unprocessible entity")
+	ErrUnprocessableEntity = errors.New("unprocessable entity")
 	ErrInvalidState        = errors.New("invalid state")
 	ErrInternal            = errors.New("internal error")
 	ErrForbidden           = errors.New("forbidden")

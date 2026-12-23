@@ -36,6 +36,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 		wantStatus   int
 		wantNext     bool
 		wantClaims   *accessor.Claims
+		wantErrMsg   string
 	}{
 		{
 			name:         "skip path passes without token",
@@ -50,6 +51,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 			target:       "/private",
 			introspector: &fakeIntrospector{},
 			wantStatus:   http.StatusUnauthorized,
+			wantErrMsg:   "authorization header invalid",
 		},
 		{
 			name:         "invalid header prefix",
@@ -57,6 +59,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 			authHeader:   "Basic abc",
 			introspector: &fakeIntrospector{},
 			wantStatus:   http.StatusUnauthorized,
+			wantErrMsg:   "authorization header invalid",
 		},
 		{
 			name:         "introspector unauthorized",
@@ -64,6 +67,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 			authHeader:   "Bearer token",
 			introspector: &fakeIntrospector{err: ErrUnauthorized},
 			wantStatus:   http.StatusUnauthorized,
+			wantErrMsg:   "unauthorized",
 		},
 		{
 			name:         "introspector internal error",
@@ -71,6 +75,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 			authHeader:   "Bearer token",
 			introspector: &fakeIntrospector{err: errors.New("db down")},
 			wantStatus:   http.StatusInternalServerError,
+			wantErrMsg:   "internal error",
 		},
 		{
 			name:         "success puts claims into context",
@@ -123,7 +128,7 @@ func TestNewIntrospectMiddleware(t *testing.T) {
 				var body httpx.ErrorResponse
 				require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &body))
 				require.Equal(it, tc.wantStatus, body.StatusCode)
-				require.NotEmpty(it, body.ErrMsg)
+				require.Equal(it, tc.wantErrMsg, body.ErrMsg)
 			}
 		})
 	}

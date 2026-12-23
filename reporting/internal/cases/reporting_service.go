@@ -206,6 +206,13 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 		span.SetError(err)
 		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
 		return errors.Wrap(err, "GetPassedTopicsByGroups")
+	default:
+		// Очередь заполнена: HTTP-запросу отказываем сразу; потребитель NATS
+		// (DeliverySessionResult) остаётся блокирующим — противодавление.
+		err := entities.ErrServiceUnavailable
+		span.SetError(err)
+		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
+		return errors.Wrap(err, "GetPassedTopicsByGroups")
 	}
 
 	return nil

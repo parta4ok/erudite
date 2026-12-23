@@ -2,7 +2,7 @@ package dto
 
 type AddUserDTO struct {
 	// required: true
-	Username string `json:"name"`
+	Username string `json:"username"`
 	// required: true
 	Password string `json:"password"`
 	// required: true

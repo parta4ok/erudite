@@ -69,6 +69,18 @@ func Test_Topics_Unauthorized(t *testing.T) {
 	}()
 
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	require.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	var errBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(body, &errBody))
+	require.Equal(t, http.StatusUnauthorized, errBody.StatusCode)
+	require.NotEmpty(t, errBody.ErrMsg)
 }
 
 func TestCreateSession(t *testing.T) {
@@ -288,6 +300,59 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 
 	require.NotEmpty(t, resultResponse.Grade)
 
+	// QHA «Повторное завершение сессии»: повторное завершение завершённой
+	// сессии даёт 409 с телом единого envelope, результат сессии прежний.
+	repeatReq, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
+	require.NoError(t, err)
+	repeatReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
+	repeatReq.Header.Add("Content-Type", "application/json")
+
+	repeatResp, err := client.Do(repeatReq)
+	require.NoError(t, err)
+	defer repeatResp.Body.Close()
+
+	require.Equal(t, http.StatusConflict, repeatResp.StatusCode)
+	require.Equal(t, "application/json", repeatResp.Header.Get("Content-Type"))
+
+	repeatBody, err := io.ReadAll(repeatResp.Body)
+	require.NoError(t, err)
+
+	var conflictBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(repeatBody, &conflictBody))
+	require.Equal(t, http.StatusConflict, conflictBody.StatusCode)
+	require.Equal(t, "conflict", conflictBody.ErrMsg)
+
+	sessionsReq, err := http.NewRequest(http.MethodGet, baseURL+"/completed_sessions", nil)
+	require.NoError(t, err)
+	sessionsReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
+
+	sessionsResp, err := client.Do(sessionsReq)
+	require.NoError(t, err)
+	defer sessionsResp.Body.Close()
+
+	require.Equal(t, http.StatusOK, sessionsResp.StatusCode)
+
+	sessionsBody, err := io.ReadAll(sessionsResp.Body)
+	require.NoError(t, err)
+
+	var sessionsList struct {
+		CompletedSessions []struct {
+			SessionResult struct {
+				IsSuccess bool   `json:"is_success"`
+				Grade     string `json:"grade"`
+			} `json:"session_result"`
+		} `json:"completed_sessions"`
+	}
+	require.NoError(t, json.Unmarshal(sessionsBody, &sessionsList))
+	require.Len(t, sessionsList.CompletedSessions, 1)
+	require.Equal(t, resultResponse.IsSuccess,
+		sessionsList.CompletedSessions[0].SessionResult.IsSuccess)
+	require.Equal(t, resultResponse.Grade,
+		sessionsList.CompletedSessions[0].SessionResult.Grade)
+
 	requestBody = map[string]interface{}{
 		"topics": []string{"Базы данных", "Базовые типы в Go"},
 	}
@@ -305,6 +370,94 @@ func TestCompleteSessionTwiceFailure(t *testing.T) {
 	resp, err = client.Do(req)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusForbidden, resp.StatusCode)
+}
+
+// QHA «Обрабатываемая ошибка содержимого»: ответ без question_id даёт 422,
+// сессия остаётся активной и завершается повторным корректным запросом.
+func TestCompleteSession_AnswerWithoutQuestionID(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	_, jwt := createUser(t, adminJWT, "Student")
+
+	requestBody := map[string]interface{}{
+		"topics": []string{"Базы данных"},
+	}
+	jsonBody, err := json.Marshal(requestBody)
+	require.NoError(t, err)
+
+	client := &http.Client{Timeout: timeout}
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/start_session", bytes.NewReader(jsonBody))
+	require.NoError(t, err)
+	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
+	req.Header.Add("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusCreated, resp.StatusCode)
+
+	var sessionResponse struct {
+		SessionID string `json:"session_id"`
+		Questions []struct {
+			ID           string   `json:"question_id"`
+			QuestionType string   `json:"question_type"`
+			Topic        string   `json:"topic"`
+			Subject      string   `json:"subject"`
+			Variants     []string `json:"variants"`
+		} `json:"questions"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&sessionResponse))
+	require.NotEmpty(t, sessionResponse.SessionID)
+
+	brokenBody := `{"user_answers":[{"answers":["variant-1"]}]}`
+	brokenReq, err := http.NewRequest(http.MethodPost,
+		fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID),
+		strings.NewReader(brokenBody))
+	require.NoError(t, err)
+	brokenReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
+	brokenReq.Header.Add("Content-Type", "application/json")
+
+	brokenResp, err := client.Do(brokenReq)
+	require.NoError(t, err)
+	defer brokenResp.Body.Close()
+
+	require.Equal(t, http.StatusUnprocessableEntity, brokenResp.StatusCode)
+
+	brokenRespBody, err := io.ReadAll(brokenResp.Body)
+	require.NoError(t, err)
+
+	var errBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(brokenRespBody, &errBody))
+	require.Equal(t, http.StatusUnprocessableEntity, errBody.StatusCode)
+	require.Equal(t, "unprocessable entity", errBody.ErrMsg)
+
+	var answers []UserAnswerDTO
+	for _, question := range sessionResponse.Questions {
+		answers = append(answers, UserAnswerDTO{
+			QuestionID: question.ID,
+			Answers:    question.Variants[:1],
+		})
+	}
+
+	completeJSON, err := json.Marshal(UserAnswersListDTO{AnswersList: answers})
+	require.NoError(t, err)
+
+	completeReq, err := http.NewRequest(http.MethodPost,
+		fmt.Sprintf("%s/%s/complete_session", baseURL, sessionResponse.SessionID),
+		bytes.NewReader(completeJSON))
+	require.NoError(t, err)
+	completeReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", jwt))
+	completeReq.Header.Add("Content-Type", "application/json")
+
+	completeResp, err := client.Do(completeReq)
+	require.NoError(t, err)
+	defer completeResp.Body.Close()
+
+	require.Equal(t, http.StatusOK, completeResp.StatusCode)
 }
 
 func TestUserDeletion(t *testing.T) {
@@ -517,16 +670,18 @@ func getJwt(t *testing.T) string {
 
 	client := &http.Client{Timeout: timeout}
 	type AuthData struct {
-		Login    string `json:"login"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
-	data, err := json.Marshal(&AuthData{Login: "admin@kvs.ru", Password: "password123"})
+	data, err := json.Marshal(&AuthData{Username: "admin@kvs.ru", Password: "password123"})
 	require.NoError(t, err)
 
 	resp, err := client.Post("http://localhost:8090/auth/v1/signin", "application/json", bytes.NewReader(data))
 	require.NoError(t, err)
 	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	type Token struct {
 		Token string `json:"token"`
@@ -545,11 +700,11 @@ func getNewUserJwt(t *testing.T, login, pass string) string {
 
 	client := &http.Client{Timeout: timeout}
 	type AuthData struct {
-		Login    string `json:"login"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
-	data, err := json.Marshal(&AuthData{Login: login, Password: pass})
+	data, err := json.Marshal(&AuthData{Username: login, Password: pass})
 	require.NoError(t, err)
 
 	resp, err := client.Post("http://localhost:8090/auth/v1/signin", "application/json", bytes.NewReader(data))
@@ -775,12 +930,12 @@ func createGroup(t *testing.T, adminJWT string, title string, mentorID string) s
 
 	type AddGroupRequestDTO struct {
 		Title    string `json:"title"`
-		LinkedID string `json:"linked_id"`
+		MentorID string `json:"mentor_id"`
 	}
 
 	groupDTO := &AddGroupRequestDTO{
 		Title:    title,
-		LinkedID: mentorID,
+		MentorID: mentorID,
 	}
 
 	client := &http.Client{Timeout: timeout}
@@ -1077,7 +1232,7 @@ func createMentorWithTelegram(t *testing.T, adminJWT string, telegramID string) 
 
 type UserDTO struct {
 	// required: true
-	Username string `json:"name"`
+	Username string `json:"username"`
 	// required: true
 	Password string `json:"password"`
 	// required: true
@@ -1548,7 +1703,7 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 	require.NotEmpty(t, student3ID)
 
 	client := &http.Client{Timeout: timeout}
-	req, err := http.NewRequest(http.MethodGet, "http://localhost:8090/auth/v1/"+mentorID+"/mentor-groups", nil)
+	req, err := http.NewRequest(http.MethodGet, "http://localhost:8090/auth/v1/mentor-groups", nil)
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1561,7 +1716,7 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 
 	type StudentDTO struct {
 		ID       string `json:"id"`
-		Name     string `json:"name"`
+		Username string `json:"username"`
 		Fullname string `json:"fullname"`
 	}
 
@@ -1613,6 +1768,10 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 	require.Equal(t, student1ID, studentsMap["Иван Иванов"].ID)
 	require.Equal(t, student2ID, studentsMap["Мария Сидорова"].ID)
 	require.Equal(t, student3ID, studentsMap["Петр Смирнов"].ID)
+
+	for _, student := range studentsMap {
+		require.NotEmpty(t, student.Username)
+	}
 
 	deleteUser(t, adminJWT, student1ID)
 	deleteUser(t, adminJWT, student2ID)
@@ -1708,7 +1867,11 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "http://localhost:8070/reporting/v1/passed-topics", nil)
+	reportURL := "http://localhost:8070/reporting/v1/passed-topics"
+
+	// RHA «Ментор получает свои отчёты»: 202 Accepted с пустым телом —
+	// отчёт формируется асинхронно.
+	req, err := http.NewRequest(http.MethodGet, reportURL, nil)
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1718,8 +1881,60 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, http.StatusAccepted, resp.StatusCode)
 
+	reportBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Empty(t, string(reportBody))
+
+	// RHA «Единообразное тело ошибки»: 401 без токена — с err_msg.
+	noTokenReq, err := http.NewRequest(http.MethodGet, reportURL, nil)
+	require.NoError(t, err)
+
+	noTokenResp, err := client.Do(noTokenReq)
+	require.NoError(t, err)
+	defer noTokenResp.Body.Close()
+
+	require.Equal(t, http.StatusUnauthorized, noTokenResp.StatusCode)
+	require.Equal(t, "application/json", noTokenResp.Header.Get("Content-Type"))
+
+	noTokenBody, err := io.ReadAll(noTokenResp.Body)
+	require.NoError(t, err)
+
+	var noTokenErrBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(noTokenBody, &noTokenErrBody))
+	require.Equal(t, http.StatusUnauthorized, noTokenErrBody.StatusCode)
+	require.NotEmpty(t, noTokenErrBody.ErrMsg)
+
+	// RHA «Отчёты без права недоступны»: студент без права get_report — 403 с err_msg.
+	// Студент без группы: отчёт по нему не формируется, побочных отправок нет.
+	noRightID, noRightJWT := createUser(t, adminJWT, "Student")
+
+	noRightReq, err := http.NewRequest(http.MethodGet, reportURL, nil)
+	require.NoError(t, err)
+	noRightReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", noRightJWT))
+
+	noRightResp, err := client.Do(noRightReq)
+	require.NoError(t, err)
+	defer noRightResp.Body.Close()
+
+	require.Equal(t, http.StatusForbidden, noRightResp.StatusCode)
+
+	noRightBody, err := io.ReadAll(noRightResp.Body)
+	require.NoError(t, err)
+
+	var noRightErrBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(noRightBody, &noRightErrBody))
+	require.Equal(t, http.StatusForbidden, noRightErrBody.StatusCode)
+	require.NotEmpty(t, noRightErrBody.ErrMsg)
+
+	deleteUser(t, adminJWT, noRightID)
 	deleteUser(t, adminJWT, studentID)
 	deleteUser(t, adminJWT, mentorID)
 }

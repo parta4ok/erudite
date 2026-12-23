@@ -12,7 +12,7 @@
     "host": "localhost:8090",
     "basePath": "/auth/v1",
     "paths": {
-        "/auth/v1/add-group": {
+        "/add-group": {
             "put": {
                 "security": [
                     {
@@ -58,37 +58,37 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/add-user": {
+        "/add-user": {
             "put": {
                 "security": [
                     {
@@ -134,37 +134,37 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/delete-user/{user_id}": {
+        "/delete-user/{user_id}": {
             "delete": {
                 "security": [
                     {
@@ -205,37 +205,37 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "User not found",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/dynamic-registration": {
+        "/dynamic-registration": {
             "post": {
                 "description": "Generates a 4-digit code and sends it to via the provider (email, telegram, etc.)",
                 "consumes": [
@@ -266,25 +266,25 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/groups": {
+        "/groups": {
             "get": {
                 "security": [
                     {
@@ -324,25 +324,83 @@
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/signin": {
+        "/mentor-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Get all groups managed by mentor with students list. Requires mentor rights.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Get mentor groups",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer {token}",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of mentor groups with students",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.GroupDTO"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/signin": {
             "post": {
                 "description": "Authenticates user with provided credentials and returns JWT token",
                 "consumes": [
@@ -364,7 +422,7 @@
                     }
                 ],
                 "responses": {
-                    "201": {
+                    "200": {
                         "description": "JWT created",
                         "schema": {
                             "$ref": "#/definitions/dto.SigninResponseDTO"
@@ -373,25 +431,25 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/update-user/{user_id}": {
+        "/update-user/{user_id}": {
             "patch": {
                 "security": [
                     {
@@ -444,37 +502,37 @@
                     "400": {
                         "description": "Invalid request parameters",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "User not found",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/auth/v1/users": {
+        "/users": {
             "get": {
                 "security": [
                     {
@@ -514,90 +572,19 @@
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/v1/{user_id}/mentor-groups": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Get all groups managed by mentor with students list. Requires mentor rights.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Get mentor groups",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Bearer {token}",
-                        "name": "Authorization",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Mentor user ID",
-                        "name": "user_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "List of mentor groups with students",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.GroupDTO"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request parameters",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
@@ -608,7 +595,7 @@
         "dto.AddGroupRequestDTO": {
             "type": "object",
             "properties": {
-                "linked_id": {
+                "mentor_id": {
                     "description": "required: true",
                     "type": "string"
                 },
@@ -642,10 +629,6 @@
                 "group_id": {
                     "type": "string"
                 },
-                "name": {
-                    "description": "required: true",
-                    "type": "string"
-                },
                 "password": {
                     "description": "required: true",
                     "type": "string"
@@ -656,6 +639,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "username": {
+                    "description": "required: true",
+                    "type": "string"
                 }
             }
         },
@@ -681,26 +668,13 @@
                 }
             }
         },
-        "dto.ErrorDTO": {
-            "type": "object",
-            "properties": {
-                "error_message": {
-                    "description": "error message\nrequired: false\nexample: user not found",
-                    "type": "string"
-                },
-                "status_code": {
-                    "description": "HTTP status code\nrequired: true\nexample: 404",
-                    "type": "integer"
-                }
-            }
-        },
         "dto.GroupDTO": {
             "type": "object",
             "properties": {
                 "id": {
                     "type": "string"
                 },
-                "linked_id": {
+                "mentor_id": {
                     "type": "string"
                 },
                 "name": {
@@ -717,13 +691,13 @@
         "dto.SigninRequestDTO": {
             "type": "object",
             "properties": {
-                "login": {
-                    "type": "string",
-                    "example": "user@test.ru"
-                },
                 "password": {
                     "type": "string",
                     "example": "password123"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "user@test.ru"
                 }
             }
         },
@@ -744,7 +718,7 @@
                 "id": {
                     "type": "string"
                 },
-                "name": {
+                "username": {
                     "type": "string"
                 }
             }
@@ -764,9 +738,6 @@
                 "group_id": {
                     "type": "string"
                 },
-                "name": {
-                    "type": "string"
-                },
                 "password": {
                     "type": "string"
                 },
@@ -775,6 +746,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         },
@@ -805,14 +779,25 @@
                 "id": {
                     "type": "string"
                 },
-                "name": {
-                    "type": "string"
-                },
                 "rights": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpx.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "err_msg": {
+                    "type": "string"
+                },
+                "status_code": {
+                    "type": "integer"
                 }
             }
         }

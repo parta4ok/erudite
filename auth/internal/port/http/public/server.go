@@ -10,7 +10,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
-	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -30,6 +30,15 @@ const (
 
 	PortType = "http_public_auth"
 )
+
+// statusMap — таблица auth «sentinel-ошибка → код»; единственный источник кодов для httpx.Error.
+var statusMap = httpx.StatusMap{
+	{Err: entities.ErrInvalidParam, Status: http.StatusBadRequest},
+	{Err: entities.ErrInvalidPassword, Status: http.StatusUnauthorized},
+	{Err: entities.ErrForbidden, Status: http.StatusForbidden},
+	{Err: entities.ErrNotFound, Status: http.StatusNotFound},
+	{Err: entities.ErrAlreadyExists, Status: http.StatusConflict},
+}
 
 type Server struct {
 	factory cases.CommandFactory
@@ -85,7 +94,7 @@ func (s *Server) Routes() []httpport.Route {
 			Handler: s.UpdateUser, Rights: []string{accessor.RoleAdmin},
 		},
 		{
-			Method: http.MethodGet, Pattern: basePath + "/{user_id}" + getMentorGroupsPath,
+			Method: http.MethodGet, Pattern: basePath + getMentorGroupsPath,
 			Handler: s.GetMentorGroups, Rights: []string{accessor.RoleMentor},
 		},
 		{
@@ -110,11 +119,11 @@ func (s *Server) Routes() []httpport.Route {
 // @Accept       json
 // @Produce      json
 // @Param        request body dto.SigninRequestDTO true "User credentials"
-// @Success      201  {object}  dto.SigninResponseDTO "JWT created"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      401  {object}  dto.ErrorDTO "Unauthorized"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/signin [post]
+// @Success      200  {object}  dto.SigninResponseDTO "JWT created"
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401  {object}  httpx.ErrorResponse "Unauthorized"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /signin [post]
 //
 //nolint:funlen //ok
 func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
@@ -130,16 +139,16 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to signinRequestDTO failure: %v", err)
 		slog.Error("decode req body to signinRequestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	res, err := s.factory.NewSignInCommand(requestDTO.Login, requestDTO.Password).Exec(ctx)
+	res, err := s.factory.NewSignInCommand(requestDTO.Username, requestDTO.Password).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "signin command executing failure")
 		slog.Error("signin command executing failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -147,7 +156,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "signin command executing completed with nil result")
 		slog.Error("signin command executing completed with nil result", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -155,7 +164,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "signin command executing completed with bad status")
 		slog.Error("signin command executing completed with bad status", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -166,16 +175,16 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal token failure: %v", err)
 		slog.Error("marshal token failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	resp.WriteHeader(http.StatusCreated)
+	resp.WriteHeader(http.StatusOK)
 	if _, err = resp.Write(data); err != nil {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -191,12 +200,12 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        request body dto.AddUserDTO true "User credentials and other data"
 // @Success      201  {object}  dto.AddUserResponseDTO "New user created"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      401  {object}  dto.ErrorDTO "Unauthorized"
-// @Failure		 403  {object}  dto.ErrorDTO "Forbidden"
-// @Failure		 409  {object}  dto.ErrorDTO "Conflict"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/add-user [put]
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401  {object}  httpx.ErrorResponse "Unauthorized"
+// @Failure      403  {object}  httpx.ErrorResponse "Forbidden"
+// @Failure      409  {object}  httpx.ErrorResponse "Conflict"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /add-user [put]
 //
 //nolint:funlen //ok
 func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
@@ -212,7 +221,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to requestDTO failure: %v", err)
 		slog.Error("decode req body to requestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -227,7 +236,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "create base user user failure")
 		slog.Error("create base user user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -236,7 +245,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "add user command failure")
 		slog.Error("add user command failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -244,7 +253,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "add user failure")
 		slog.Error("add user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -257,7 +266,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -266,7 +275,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -282,12 +291,12 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        user_id path string true "User ID to delete"
 // @Success      204 "User successfully deleted"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      404 {object} dto.ErrorDTO "User not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/delete-user/{user_id} [delete]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /delete-user/{user_id} [delete]
 //
 //nolint:funlen //ok
 func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
@@ -303,7 +312,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
 		slog.Error("userID invalid", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -312,7 +321,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "delete user command failure")
 		slog.Error("delete user command failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -320,7 +329,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "delete user failure")
 		slog.Error("delete user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -339,12 +348,12 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        user_id path string true "User ID to update"
 // @Param        request body dto.UpdateUserDTO true "User credentials and other data"
 // @Success      200 {object} dto.UpdateUserResponseDTO "User updated"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      404 {object} dto.ErrorDTO "User not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/update-user/{user_id} [patch]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /update-user/{user_id} [patch]
 //
 //nolint:funlen //ok
 func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
@@ -360,7 +369,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
 		slog.Error("userID invalid", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -369,7 +378,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "invalid request body")
 		slog.Error("invalid request body", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -388,7 +397,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "update user command exec failure")
 		slog.Error("update user command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -396,7 +405,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "update user failure")
 		slog.Error("update user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -409,7 +418,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -418,7 +427,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -434,12 +443,12 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        request body dto.AddGroupRequestDTO true "Group data"
 // @Success      201 {object} dto.AddGroupResponseDTO "New group created"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      409 {object} dto.ErrorDTO "Conflict"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/add-group [put]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      409 {object} httpx.ErrorResponse "Conflict"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /add-group [put]
 //
 //nolint:funlen //ok
 func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
@@ -455,16 +464,16 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to requestDTO failure: %v", err)
 		slog.Error("decode req body to requestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.LinkedID).Exec(ctx)
+	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.MentorID).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "add group command exec failure")
 		slog.Error("add group command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -472,7 +481,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "add group failure")
 		slog.Error("add group failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -485,7 +494,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -494,7 +503,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -508,13 +517,11 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        user_id path string true "Mentor user ID"
 // @Success      200 {array} dto.GroupDTO "List of mentor groups with students"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/{user_id}/mentor-groups [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /mentor-groups [get]
 //
 //nolint:funlen //ok
 func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
@@ -525,33 +532,22 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	userID := chi.URLParam(req, "user_id")
-
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
-		slog.Error("userID invalid", "error", err.Error())
+	// The mentor is the token subject; the path carries no owner id (design D4).
+	subject, ok := accessor.Subject(ctx)
+	if !ok {
+		err := errors.Wrap(entities.ErrForbidden, "token subject not found")
+		slog.Warn("mentor groups request denied", slog.String("subject", subject))
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	// Missing subject counts as a mismatch: empty sub does not pass introspection.
-	subject, _ := accessor.Subject(req.Context())
-	if subject != userID {
-		err := errors.Wrap(entities.ErrForbidden, "token subject does not match the requested user")
-		slog.Warn("mentor groups request denied",
-			slog.String("subject", subject), slog.String("requestedUserID", userID))
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
-	res, err := s.factory.NewGetMentorGroupsCommand(userID).Exec(ctx)
+	res, err := s.factory.NewGetMentorGroupsCommand(subject).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "get mentor groups command exec failure")
 		slog.Error("get mentor groups command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -560,7 +556,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -575,7 +571,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 
@@ -590,7 +586,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -599,7 +595,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -614,10 +610,10 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200 {array} dto.UserDTO "List of all users"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/users [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /users [get]
 //
 //nolint:funlen //ok
 func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
@@ -633,7 +629,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "get all users command exec failure")
 		slog.Error("get all users command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -642,7 +638,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -663,7 +659,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -672,7 +668,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -687,10 +683,10 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200 {array} dto.GroupDTO "List of all groups"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/groups [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /groups [get]
 //
 //nolint:funlen,dupl //ok
 func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
@@ -706,7 +702,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "get all groups command exec failure")
 		slog.Error("get all groups command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -715,7 +711,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -724,14 +720,14 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		groupDTO := dto.GroupDTO{
 			ID:       group.GetID(),
 			Name:     group.GetName(),
-			LinkedID: group.GetLinkedID(),
+			MentorID: group.GetLinkedID(),
 			Students: make([]dto.StudentDTO, 0),
 		}
 
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 
@@ -746,7 +742,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -755,41 +751,9 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
-}
-
-func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	errDTO := dto.ErrorDTO{
-		StatusCode: statusCode,
-		ErrMsg:     err.Error(),
-	}
-
-	switch {
-	case errors.Is(err, entities.ErrInvalidParam):
-		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, middleware.ErrUnauthorized):
-		errDTO.StatusCode = http.StatusUnauthorized
-	case errors.Is(err, entities.ErrForbidden):
-		errDTO.StatusCode = http.StatusForbidden
-	case errors.Is(err, entities.ErrNotFound):
-		errDTO.StatusCode = http.StatusNotFound
-	case errors.Is(err, entities.ErrAlreadyExists):
-		errDTO.StatusCode = http.StatusConflict
-	}
-
-	errDtoData, err := json.Marshal(&errDTO)
-	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
-		slog.Error("marshal failure", "error", err.Error())
-		http.Error(resp, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	resp.WriteHeader(errDTO.StatusCode)
-	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
 }
 
 // DynamicRegistration initiates dynamic registration by sending a 4-digit code
@@ -801,10 +765,10 @@ func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
 // @Produce      json
 // @Param        request body dto.DynamicRegistrationDTO true "User ID and delivery provider"
 // @Success      200 "Code sent successfully"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      409  {object}  dto.ErrorDTO "Conflict"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/dynamic-registration [post]
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      409  {object}  httpx.ErrorResponse "Conflict"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /dynamic-registration [post]
 //
 //nolint:funlen //ok
 func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request) {
@@ -820,7 +784,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"decode req body to DynamicRegistrationDTO failure: %v", err)
 		slog.Error("decode req body to DynamicRegistrationDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -829,7 +793,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 		err := errors.Wrap(err, "dynamic register command executing failure")
 		slog.Error("dynamic register command executing failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -838,7 +802,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"dynamic register command executing completed with nil result")
 		slog.Error("dynamic register command executing completed with nil result", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -847,7 +811,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"Dynamic register command executing completed with bad status")
 		slog.Error("dynamic register command executing completed with bad status", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 

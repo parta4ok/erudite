@@ -19,12 +19,12 @@ type Publisher struct {
 	nc   *nats.Conn
 }
 
-func NewPublisher(natsUrl string) (*Publisher, error) {
+func NewPublisher(natsUrl string, opts ...nats.Option) (*Publisher, error) {
 	if natsUrl == "" {
 		return nil, errors.Wrap(ErrInvalidParam, "nats url is empty")
 	}
 
-	conn, err := nats.Connect(natsUrl)
+	conn, err := nats.Connect(natsUrl, opts...)
 	if err != nil {
 		return nil, errors.Wrapf(ErrInternal, "connection err: %v", err)
 	}

@@ -38,6 +38,7 @@ type Port struct {
 	cfg      Config
 	portType string
 	handler  Handler
+	connOpts []nats.Option
 
 	// Соединение пишет горутина Start, читают Ready и Stop — доступ через atomic.
 	nc           atomic.Pointer[nats.Conn]
@@ -52,6 +53,10 @@ func WithHandler(h Handler) Option {
 
 func WithType(portType string) Option {
 	return func(p *Port) { p.portType = portType }
+}
+
+func WithConnOptions(opts ...nats.Option) Option {
+	return func(p *Port) { p.connOpts = opts }
 }
 
 func NewPort(cfg Config, opts ...Option) (*Port, error) {
@@ -93,7 +98,7 @@ func NewPort(cfg Config, opts ...Option) (*Port, error) {
 }
 
 func (p *Port) Start(ctx context.Context) error {
-	nc, err := nats.Connect(p.cfg.Conn)
+	nc, err := nats.Connect(p.cfg.Conn, p.connOpts...)
 	if err != nil {
 		return errors.Wrapf(err, "nats connect failure")
 	}

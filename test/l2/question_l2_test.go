@@ -1861,7 +1861,11 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 
 	time.Sleep(2 * time.Second)
 
-	req, err := http.NewRequest(http.MethodGet, "http://localhost:8070/reporting/v1/passed-topics", nil)
+	reportURL := "http://localhost:8070/reporting/v1/passed-topics"
+
+	// RHA «Ментор получает свои отчёты»: 202 Accepted с пустым телом —
+	// отчёт формируется асинхронно.
+	req, err := http.NewRequest(http.MethodGet, reportURL, nil)
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1871,8 +1875,60 @@ func TestMentorGetPassedTopicsReport(t *testing.T) {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, http.StatusAccepted, resp.StatusCode)
 
+	reportBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Empty(t, string(reportBody))
+
+	// RHA «Единообразное тело ошибки»: 401 без токена — с err_msg.
+	noTokenReq, err := http.NewRequest(http.MethodGet, reportURL, nil)
+	require.NoError(t, err)
+
+	noTokenResp, err := client.Do(noTokenReq)
+	require.NoError(t, err)
+	defer noTokenResp.Body.Close()
+
+	require.Equal(t, http.StatusUnauthorized, noTokenResp.StatusCode)
+	require.Equal(t, "application/json", noTokenResp.Header.Get("Content-Type"))
+
+	noTokenBody, err := io.ReadAll(noTokenResp.Body)
+	require.NoError(t, err)
+
+	var noTokenErrBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(noTokenBody, &noTokenErrBody))
+	require.Equal(t, http.StatusUnauthorized, noTokenErrBody.StatusCode)
+	require.NotEmpty(t, noTokenErrBody.ErrMsg)
+
+	// RHA «Отчёты без права недоступны»: студент без права get_report — 403 с err_msg.
+	// Студент без группы: отчёт по нему не формируется, побочных отправок нет.
+	noRightID, noRightJWT := createUser(t, adminJWT, "Student")
+
+	noRightReq, err := http.NewRequest(http.MethodGet, reportURL, nil)
+	require.NoError(t, err)
+	noRightReq.Header.Add("Authorization", fmt.Sprintf("Bearer %s", noRightJWT))
+
+	noRightResp, err := client.Do(noRightReq)
+	require.NoError(t, err)
+	defer noRightResp.Body.Close()
+
+	require.Equal(t, http.StatusForbidden, noRightResp.StatusCode)
+
+	noRightBody, err := io.ReadAll(noRightResp.Body)
+	require.NoError(t, err)
+
+	var noRightErrBody struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.Unmarshal(noRightBody, &noRightErrBody))
+	require.Equal(t, http.StatusForbidden, noRightErrBody.StatusCode)
+	require.NotEmpty(t, noRightErrBody.ErrMsg)
+
+	deleteUser(t, adminJWT, noRightID)
 	deleteUser(t, adminJWT, studentID)
 	deleteUser(t, adminJWT, mentorID)
 }

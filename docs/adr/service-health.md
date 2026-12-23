@@ -144,7 +144,7 @@ func NewLiveProbe(addr string) func(ctx context.Context) error
 | `publisher.ErrInternal`, `natsport.ErrInternal` | `Ready`: соединение не установлено | то же |
 
 - Обёртки — `github.com/pkg/errors` с сохранением цепочки. Тексты ошибок проверок не отдаются и не логируются.
-- Тела ответов порта состояния — не единый HTTP-envelope (`{"status_code",…,"err_msg"}`): они описаны спекой `service-health` и при введении единого envelope (`unify-contracts`) остаются вне его.
+- Тела ответов порта состояния — не единый HTTP-envelope (`{"status_code",…,"err_msg"}`): они описаны спекой `service-health` и остаются вне единого envelope, введённого change `unify-http-errors`.
 
 ### 8. Подключение сервиса
 

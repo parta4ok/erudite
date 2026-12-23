@@ -48,7 +48,7 @@ classDiagram
     %% Command Factory (Port)
     class CommandFactory {
         <<interface>>
-        +NewSignInCommand(ctx, login, password) Command
+        +NewSignInCommand(ctx, username, password) Command
         +NewAddUserCommand(ctx, user) Command
         +NewDeleteUserCommand(ctx, userID) Command  
         +NewUpdateUserCommand(ctx, userID, user) Command
@@ -63,7 +63,7 @@ classDiagram
         -jwtProvider JWTProvider
         -hasher Hasher
         +NewCommandFactory(...) CommandFactoryImpl
-        +NewSignInCommand(ctx, login, password) Command
+        +NewSignInCommand(ctx, username, password) Command
         +NewAddUserCommand(ctx, user) Command
         +NewDeleteUserCommand(ctx, userID) Command
         +NewUpdateUserCommand(ctx, userID, user) Command
@@ -85,7 +85,7 @@ classDiagram
     %% Adapters - Storage
     class Storage {
         <<interface>>
-        +GetUserByLogin(ctx, login) User
+        +GetUserByUsername(ctx, username) User
         +AddUser(ctx, user) error
         +DeleteUser(ctx, userID) error
         +UpdateUser(ctx, userID, user) error
@@ -93,13 +93,13 @@ classDiagram
         +GetUserByID(ctx, userID) User
         +Close()
     }
-    
+
     class PostgresStorage {
         -db Pool
         -once Once
         -cancel CancelFunc
         +NewStorage(connectionString, opts) PostgresStorage
-        +GetUserByLogin(ctx, login) User
+        +GetUserByUsername(ctx, username) User
         +AddUser(ctx, user) error
         +DeleteUser(ctx, userID) error
         +UpdateUser(ctx, userID, user) error
@@ -176,7 +176,7 @@ classDiagram
     
     %% DTOs
     class SigninRequestDTO {
-        +Login string
+        +Username string
         +Password string
     }
     
@@ -198,7 +198,7 @@ classDiagram
     
     class AddGroupDTO {
         +Title string
-        +LinkedID string
+        +MentorID string
     }
     
     class AddGroupResponseDTO {
@@ -250,35 +250,29 @@ sequenceDiagram
     participant JWTProvider
     participant UserClaims
     
-    Client->>HTTPServer: POST /auth/v1/signin {login, password}
+    Client->>HTTPServer: POST /auth/v1/signin {username, password}
     HTTPServer->>HTTPServer: Decode SigninRequestDTO
-    HTTPServer->>CommandFactory: NewSignInCommand(ctx, login, password)
-    
-    CommandFactory->>Storage: GetUserByLogin(ctx, login)
+    HTTPServer->>CommandFactory: NewSignInCommand(ctx, username, password)
+
+    CommandFactory->>Storage: GetUserByUsername(ctx, username)
     Storage-->>CommandFactory: User (or error)
-    
-    alt User not found
-        CommandFactory-->>HTTPServer: Error: user not found
+    CommandFactory->>Hasher: IsHash(ctx, password, user.hashedPassword)
+    Hasher-->>CommandFactory: bool (password valid/invalid)
+
+    alt Unknown user or invalid password
+        CommandFactory-->>HTTPServer: Error: invalid password
         HTTPServer-->>Client: 401 Unauthorized
-    else User found
-        CommandFactory->>Hasher: IsHash(ctx, password, user.hashedPassword)
-        Hasher-->>CommandFactory: bool (password valid/invalid)
-        
-        alt Password invalid
-            CommandFactory-->>HTTPServer: Error: invalid password
-            HTTPServer-->>Client: 401 Unauthorized
-        else Password valid
-            CommandFactory->>UserClaims: NewUserClaims(user data)
-            UserClaims-->>CommandFactory: UserClaims
-            CommandFactory->>JWTProvider: GenerateToken(ctx, claims)
-            JWTProvider-->>CommandFactory: JWT token
-            CommandFactory-->>HTTPServer: SignInCommand
-            
-            HTTPServer->>SignInCommand: Exec()
-            SignInCommand-->>HTTPServer: CommandResult{success: true, message: token}
-            HTTPServer->>HTTPServer: Marshal SigninResponseDTO
-            HTTPServer-->>Client: 201 Created {token}
-        end
+    else Password valid
+        CommandFactory->>UserClaims: NewUserClaims(user data)
+        UserClaims-->>CommandFactory: UserClaims
+        CommandFactory->>JWTProvider: GenerateToken(ctx, claims)
+        JWTProvider-->>CommandFactory: JWT token
+        CommandFactory-->>HTTPServer: SignInCommand
+
+        HTTPServer->>SignInCommand: Exec()
+        SignInCommand-->>HTTPServer: CommandResult{success: true, message: token}
+        HTTPServer->>HTTPServer: Marshal SigninResponseDTO
+        HTTPServer-->>Client: 200 OK {token}
     end
 ```
 
@@ -432,7 +426,7 @@ sequenceDiagram
     participant Storage
     participant Generator
     
-    Client->>HTTPServer: PUT /auth/v1/add-group {title, linked_id}
+    Client->>HTTPServer: PUT /auth/v1/add-group {title, mentor_id}
     HTTPServer->>HTTPServer: Decode AddGroupRequestDTO
     HTTPServer->>HTTPServer: Check admin rights (middleware)
     
@@ -502,7 +496,7 @@ sequenceDiagram
 - `DELETE /auth/v1/delete-user/{user_id}` - Удаление пользователя (admin)
 - `PATCH /auth/v1/update-user/{user_id}` - Обновление пользователя (admin)
 - `PUT /auth/v1/add-group` - Добавление группы с названием и ID ментора (admin)
-- `GET /auth/v1/{user_id}/mentor-groups` - Группы ментора со студентами (mentor; только свои группы — субъект токена должен совпадать с `user_id`, иначе 403; ментору без групп возвращается пустой массив `[]`)
+- `GET /auth/v1/mentor-groups` - Группы ментора со студентами (mentor; ментор — субъект токена, идентификатор из пути не принимается; без права 403; ментору без групп возвращается пустой массив `[]`)
 
 ### gRPC API
 - `Introspect` - Валидация и извлечение claims из JWT токена

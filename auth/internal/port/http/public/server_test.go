@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi"
@@ -16,6 +17,7 @@ import (
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
+	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -31,31 +33,32 @@ func TestServer_GetMentorGroups(t *testing.T) {
 
 	tests := []struct {
 		name string
-		// userID is the {user_id} path parameter.
-		userID string
 		// claims nil: no claims in the request context.
 		claims *accessor.Claims
 		// groups nil: the command must not be created — the factory mock gets no expectations.
 		groups     []*entities.Group
 		wantStatus int
+		wantBody   string
 	}{
 		{
-			name:       "another mentor's id",
-			userID:     "another-mentor-id",
-			claims:     &accessor.Claims{Subject: mentorID},
-			wantStatus: http.StatusForbidden,
-		},
-		{
 			name:       "no claims",
-			userID:     mentorID,
 			wantStatus: http.StatusForbidden,
+			wantBody:   `{"status_code": 403, "err_msg": "forbidden"}`,
 		},
 		{
-			name:       "own id",
-			userID:     mentorID,
+			name:       "mentor without groups",
 			claims:     &accessor.Claims{Subject: mentorID},
-			groups:     []*entities.Group{group},
+			groups:     []*entities.Group{},
 			wantStatus: http.StatusOK,
+			wantBody:   `[]`,
+		},
+		{
+			name:   "mentor requests own groups",
+			claims: &accessor.Claims{Subject: mentorID},
+			groups: []*entities.Group{group},
+			wantStatus: http.StatusOK,
+			wantBody: `[{"id": "group-id", "name": "Group",` +
+				` "students": [{"id": "student-id", "username": "student@kvs.ru", "fullname": "Student"}]}]`,
 		},
 	}
 
@@ -76,16 +79,17 @@ func TestServer_GetMentorGroups(t *testing.T) {
 					Payload: tc.groups,
 				}, nil)
 
-				factory.EXPECT().NewGetMentorGroupsCommand(tc.userID).Return(command)
+				// The mentor is the token subject, not a path parameter.
+				factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
 			}
 
 			svc, err := public.New(public.WithFactory(factory))
 			require.NoError(it, err)
 
 			router := chi.NewRouter()
-			router.Get("/auth/v1/{user_id}/mentor-groups", svc.GetMentorGroups)
+			router.Get("/auth/v1/mentor-groups", svc.GetMentorGroups)
 
-			req, err := http.NewRequest(http.MethodGet, "/auth/v1/"+tc.userID+"/mentor-groups", nil)
+			req, err := http.NewRequest(http.MethodGet, "/auth/v1/mentor-groups", nil)
 			require.NoError(it, err)
 			if tc.claims != nil {
 				req = req.WithContext(context.WithValue(req.Context(), accessor.UserClaims, tc.claims))
@@ -95,24 +99,33 @@ func TestServer_GetMentorGroups(t *testing.T) {
 			router.ServeHTTP(rec, req)
 
 			require.Equal(it, tc.wantStatus, rec.Code)
-
-			if tc.wantStatus == http.StatusForbidden {
-				var errResp httpx.ErrorResponse
-				require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &errResp))
-				require.Equal(it, http.StatusForbidden, errResp.StatusCode)
-
-				return
-			}
-
-			var groups []dto.GroupDTO
-			require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &groups))
-			require.Equal(it, []dto.GroupDTO{{
-				ID:       "group-id",
-				Name:     "Group",
-				Students: []dto.StudentDTO{{ID: "student-id", Name: "student@kvs.ru", Fullname: "Student"}},
-			}}, groups)
+			require.Equal(it, "application/json", rec.Header().Get("Content-Type"))
+			require.JSONEq(it, tc.wantBody, rec.Body.String())
 		})
 	}
+}
+
+func TestServer_Routes_MentorGroups(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	svc, err := public.New(public.WithFactory(casetestdata.NewMockCommandFactory(ctrl)))
+	require.NoError(t, err)
+
+	var mentorGroupRoutes []httpport.Route
+	for _, route := range svc.Routes() {
+		if strings.Contains(route.Pattern, "mentor-groups") {
+			mentorGroupRoutes = append(mentorGroupRoutes, route)
+		}
+	}
+
+	require.Len(t, mentorGroupRoutes, 1)
+	require.Equal(t, http.MethodGet, mentorGroupRoutes[0].Method)
+	// The mentor is the token subject: the pattern carries no {user_id}.
+	require.Equal(t, "/auth/v1/mentor-groups", mentorGroupRoutes[0].Pattern)
+	require.Equal(t, []string{accessor.RoleMentor}, mentorGroupRoutes[0].Rights)
 }
 
 func TestServer_Signin(t *testing.T) {
@@ -120,9 +133,10 @@ func TestServer_Signin(t *testing.T) {
 
 	tests := []struct {
 		name string
-		// rawBody non-empty: sent as-is (broken JSON); otherwise marshaled from login and password.
+		// rawBody non-empty: sent as-is (broken JSON or an explicit wire-name check);
+		// otherwise marshaled from username and password.
 		rawBody    string
-		login      string
+		username   string
 		password   string
 		execResult *entities.CommandResult
 		execErr    error
@@ -131,15 +145,33 @@ func TestServer_Signin(t *testing.T) {
 	}{
 		{
 			name:       "signin without token",
-			login:      "admin@kvs.ru",
+			username:   "admin@kvs.ru",
 			password:   "password123",
 			execResult: &entities.CommandResult{Success: true, Message: "jwt-token"},
 			wantStatus: http.StatusOK,
 			wantBody:   `{"token": "jwt-token"}`,
 		},
 		{
+			name:       "signin with username field",
+			rawBody:    `{"username": "admin@kvs.ru", "password": "password123"}`,
+			username:   "admin@kvs.ru",
+			password:   "password123",
+			execResult: &entities.CommandResult{Success: true, Message: "jwt-token"},
+			wantStatus: http.StatusOK,
+			wantBody:   `{"token": "jwt-token"}`,
+		},
+		{
+			// The old field is ignored; the required username stays empty
+			// (spec "Старые поля в запросе").
+			name:       "signin with old field only",
+			rawBody:    `{"login": "admin@kvs.ru"}`,
+			execErr:    errors.Wrap(entities.ErrInvalidParam, "username is required"),
+			wantStatus: http.StatusBadRequest,
+			wantBody:   `{"status_code": 400, "err_msg": "invalid param"}`,
+		},
+		{
 			name:       "unknown user",
-			login:      "unknown@kvs.ru",
+			username:   "unknown@kvs.ru",
 			password:   "password123",
 			execErr:    errors.Wrap(entities.ErrInvalidPassword, "GetUserByUsername: unknown user"),
 			wantStatus: http.StatusUnauthorized,
@@ -147,7 +179,7 @@ func TestServer_Signin(t *testing.T) {
 		},
 		{
 			name:       "wrong password",
-			login:      "admin@kvs.ru",
+			username:   "admin@kvs.ru",
 			password:   "wrong-password",
 			execErr:    errors.Wrapf(entities.ErrInvalidPassword, "approvePassword failure: hash mismatch"),
 			wantStatus: http.StatusUnauthorized,
@@ -155,7 +187,7 @@ func TestServer_Signin(t *testing.T) {
 		},
 		{
 			name:       "storage failure",
-			login:      "admin@kvs.ru",
+			username:   "admin@kvs.ru",
 			password:   "password123",
 			execErr:    errors.New("db is down"),
 			wantStatus: http.StatusInternalServerError,
@@ -183,7 +215,7 @@ func TestServer_Signin(t *testing.T) {
 				command := entitiestestdata.NewMockCommand(ctrl)
 				command.EXPECT().Exec(gomock.Any()).Return(tc.execResult, tc.execErr)
 
-				factory.EXPECT().NewSignInCommand(tc.login, tc.password).Return(command)
+				factory.EXPECT().NewSignInCommand(tc.username, tc.password).Return(command)
 			}
 
 			svc, err := public.New(public.WithFactory(factory))
@@ -194,7 +226,7 @@ func TestServer_Signin(t *testing.T) {
 
 			body := tc.rawBody
 			if body == "" {
-				data, err := json.Marshal(&dto.SigninRequestDTO{Login: tc.login, Password: tc.password})
+				data, err := json.Marshal(&dto.SigninRequestDTO{Username: tc.username, Password: tc.password})
 				require.NoError(it, err)
 				body = string(data)
 			}
@@ -282,7 +314,7 @@ func TestServer_Signin_TableRows(t *testing.T) {
 			router := chi.NewRouter()
 			router.Post("/auth/v1/signin", svc.Signin)
 
-			data, err := json.Marshal(&dto.SigninRequestDTO{Login: "admin@kvs.ru", Password: "password123"})
+			data, err := json.Marshal(&dto.SigninRequestDTO{Username: "admin@kvs.ru", Password: "password123"})
 			require.NoError(it, err)
 
 			req, err := http.NewRequest(http.MethodPost, "/auth/v1/signin", bytes.NewReader(data))

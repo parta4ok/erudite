@@ -94,7 +94,7 @@ func (s *Server) Routes() []httpport.Route {
 			Handler: s.UpdateUser, Rights: []string{accessor.RoleAdmin},
 		},
 		{
-			Method: http.MethodGet, Pattern: basePath + "/{user_id}" + getMentorGroupsPath,
+			Method: http.MethodGet, Pattern: basePath + getMentorGroupsPath,
 			Handler: s.GetMentorGroups, Rights: []string{accessor.RoleMentor},
 		},
 		{
@@ -143,7 +143,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	res, err := s.factory.NewSignInCommand(requestDTO.Login, requestDTO.Password).Exec(ctx)
+	res, err := s.factory.NewSignInCommand(requestDTO.Username, requestDTO.Password).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "signin command executing failure")
 		slog.Error("signin command executing failure", "error", err.Error())
@@ -468,7 +468,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.LinkedID).Exec(ctx)
+	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.MentorID).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "add group command exec failure")
 		slog.Error("add group command exec failure", "error", err.Error())
@@ -534,28 +534,17 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	userID := chi.URLParam(req, "user_id")
-
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
-		slog.Error("userID invalid", "error", err.Error())
+	// The mentor is the token subject; the path carries no owner id (design D4).
+	subject, ok := accessor.Subject(ctx)
+	if !ok {
+		err := errors.Wrap(entities.ErrForbidden, "token subject not found")
+		slog.Warn("mentor groups request denied", slog.String("subject", subject))
 		span.SetError(err)
 		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	// Missing subject counts as a mismatch: empty sub does not pass introspection.
-	subject, _ := accessor.Subject(req.Context())
-	if subject != userID {
-		err := errors.Wrap(entities.ErrForbidden, "token subject does not match the requested user")
-		slog.Warn("mentor groups request denied",
-			slog.String("subject", subject), slog.String("requestedUserID", userID))
-		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
-		return
-	}
-
-	res, err := s.factory.NewGetMentorGroupsCommand(userID).Exec(ctx)
+	res, err := s.factory.NewGetMentorGroupsCommand(subject).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "get mentor groups command exec failure")
 		slog.Error("get mentor groups command exec failure", "error", err.Error())
@@ -584,7 +573,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 
@@ -733,14 +722,14 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		groupDTO := dto.GroupDTO{
 			ID:       group.GetID(),
 			Name:     group.GetName(),
-			LinkedID: group.GetLinkedID(),
+			MentorID: group.GetLinkedID(),
 			Students: make([]dto.StudentDTO, 0),
 		}
 
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 

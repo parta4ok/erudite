@@ -4,7 +4,7 @@ type AddGroupRequestDTO struct {
 	// required: true
 	Title string `json:"title"`
 	// required: true
-	LinkedID string `json:"linked_id"`
+	MentorID string `json:"mentor_id"`
 }
 
 type AddGroupResponseDTO struct {

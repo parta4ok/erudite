@@ -1,7 +1,7 @@
 package dto
 
 type SigninRequestDTO struct {
-	Login    string `json:"login" example:"user@test.ru"`
+	Username string `json:"username" example:"user@test.ru"`
 	Password string `json:"password" example:"password123"`
 }
 

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -141,11 +140,11 @@ func TestSignin_WrongPassword(t *testing.T) {
 	t.Parallel()
 
 	type AuthData struct {
-		Login    string `json:"login"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
-	data, err := json.Marshal(&AuthData{Login: "admin@kvs.ru", Password: "wrong-password"})
+	data, err := json.Marshal(&AuthData{Username: "admin@kvs.ru", Password: "wrong-password"})
 	require.NoError(t, err)
 
 	client := &http.Client{Timeout: 30 * time.Second}
@@ -169,35 +168,37 @@ func TestSignin_WrongPassword(t *testing.T) {
 	require.Equal(t, "unauthorized", body.ErrMsg)
 }
 
-func Test_GetMentorGroups_AnotherMentorForbidden(t *testing.T) {
+func TestSignin_OldLoginField(t *testing.T) {
 	t.Parallel()
 
-	adminJWT := getJwt(t)
-	require.NotEmpty(t, adminJWT)
+	// Only the old field: the required username stays empty (spec "Старые поля в запросе").
+	type AuthData struct {
+		Login    string `json:"login"`
+		Password string `json:"password"`
+	}
 
-	mentorAID, _ := createMentorWithReadableName(t, adminJWT, "Ментор A")
-	defer deleteUser(t, adminJWT, mentorAID)
-	mentorBID, mentorBJWT := createMentorWithReadableName(t, adminJWT, "Ментор B")
-	defer deleteUser(t, adminJWT, mentorBID)
-
-	// The requested mentor owns a group: before the owner check the response
-	// would carry it.
-	groupID := createGroup(t, adminJWT, "Test Group A "+uuid.NewString(), mentorAID)
-	require.NotEmpty(t, groupID)
+	data, err := json.Marshal(&AuthData{Login: "admin@kvs.ru", Password: "password123"})
+	require.NoError(t, err)
 
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/"+mentorAID+"/mentor-groups", nil)
-	require.NoError(t, err)
-	req.Header.Add("Authorization", "Bearer "+mentorBJWT)
-
-	resp, err := client.Do(req)
+	resp, err := client.Post(authBaseURL+"/signin", "application/json", bytes.NewReader(data))
 	require.NoError(t, err)
 	defer func() {
-		require.NoError(t, resp.Body.Close())
+		err = resp.Body.Close()
+		require.NoError(t, err)
 	}()
 
-	require.Equal(t, http.StatusForbidden, resp.StatusCode)
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	require.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+
+	var body struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, http.StatusBadRequest, body.StatusCode)
+	require.Equal(t, "invalid param", body.ErrMsg)
 }
 
 func Test_GetMentorGroups_NoGroups(t *testing.T) {
@@ -211,7 +212,7 @@ func Test_GetMentorGroups_NoGroups(t *testing.T) {
 
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/"+mentorID+"/mentor-groups", nil)
+	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/mentor-groups", nil)
 	require.NoError(t, err)
 	req.Header.Add("Authorization", "Bearer "+mentorJWT)
 
@@ -227,4 +228,35 @@ func Test_GetMentorGroups_NoGroups(t *testing.T) {
 	require.NoError(t, err)
 
 	require.JSONEq(t, "[]", string(body))
+}
+
+func Test_GetMentorGroups_OldPathNotFound(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	// The {user_id} path parameter is gone: the router answers 404.
+	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/some-user-id/mentor-groups", nil)
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+adminJWT)
+
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, resp.Body.Close())
+	}()
+
+	require.Equal(t, http.StatusNotFound, resp.StatusCode)
+	require.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+
+	var body struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, http.StatusNotFound, body.StatusCode)
+	require.Equal(t, "not found", body.ErrMsg)
 }

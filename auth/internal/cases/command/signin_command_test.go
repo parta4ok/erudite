@@ -147,6 +147,25 @@ func TestSignInCommand_Exec(t *testing.T) {
 	}
 }
 
+// The username is required: a request with only the old `login` field reaches the
+// command with an empty username (spec "Запрос только со старым полем на входе").
+func TestSignInCommand_Exec_EmptyUsername(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	// Storage is not queried.
+	storage := testdata.NewMockStorage(ctrl)
+
+	command := command.NewSignInCommand(storage, testdata.NewMockJWTProvider(ctrl),
+		testdata.NewMockHasher(ctrl), "", "")
+
+	res, err := command.Exec(context.TODO())
+	require.ErrorIs(t, err, entities.ErrInvalidParam)
+	require.Nil(t, res)
+}
+
 func setGetUserByUsername(ctx context.Context, t *testing.T, s *testdata.MockStorage, name string, user *entities.User, err error) {
 	t.Helper()
 

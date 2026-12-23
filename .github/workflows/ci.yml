@@ -108,7 +108,7 @@ jobs:
               run: |
                   docker compose --profile l2 down -v
                   docker compose --profile l2 up -d --wait --wait-timeout 120
-                  export $(grep -v '^#' .env | xargs) && go test -v -tags=KVS_TEST_L2 ./...
+                  while IFS= read -r line || [ -n "$line" ]; do case "$line" in ''|'#'*) continue;; esac; export "$line"; done < .env && go test -v -tags=KVS_TEST_L2 ./...
                   docker compose --profile l2 down -v
 
             - name: Stand state on failure

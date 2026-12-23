@@ -28,9 +28,9 @@
 ## Impact
 
 - Контракты: `api/http/v1/auth/swagger.json`, `api/http/v1/question/public/swagger.json`, `api/http/v1/question/private/swagger.json`, `api/http/v1/reporting/public/swagger.json`.
-- Toolkit: `toolkit/pkg/httpx` (тип строки таблицы, поиск по таблице и запись ответа, словарь «код → текст»), `toolkit/pkg/port/http` (404 и 405 роутера, сборка mux вынесена из `Start`), `toolkit/pkg/question/client` (поле `student_ids`).
-- auth: HTTP-обработчики, команда signin, DTO. question: обработчики public и private, `CreateSession`, DTO, новый пакет таблицы над обоими HTTP-портами. reporting: HTTP-обработчики, очередь задач.
-- Tooling: `taskfile.yml` (область разбора swag, версия swag, задача установки), `question/internal/port/http/tests` (контракт сваггеров на четыре спецификации), `test/l2`.
+- Toolkit: `toolkit/pkg/httpx` (тип строки таблицы, поиск по таблице и запись ответа, словарь «код → текст»), `toolkit/pkg/port/http` (404 и 405 роутера, тексты `requireRights` из словаря, сборка mux вынесена из `Start`), `toolkit/pkg/middleware` (тексты ответов — из словаря), новый `toolkit/pkg/port/http/swaggerassert` (общий помощник контрактных тестов), `toolkit/pkg/question/client` (поле `student_ids`).
+- auth: HTTP-обработчики, команда signin, DTO. question: обработчики public и private, `InitSessionState.SetQuestions`, DTO, новый пакет `httperr` с таблицей сервиса. reporting: HTTP-обработчики, очередь задач.
+- Tooling: `taskfile.yml` (область разбора swag, версия swag, задача установки), `question/internal/port/http/tests` (воспроизводимость четырёх спецификаций), контрактные тесты «спецификация = `Routes()`» в `auth/internal/port/http/public` и `reporting/internal/port/http/public`, `test/l2`.
 - Документация: `docs/auth/docs.md`, `question/docs/API.md`, `question/docs/DEVELOPMENT.md`, `question/docs/DEPLOYMENT.md`, `docs/adr/service-health.md`; новый ADR — `docs/adr/http-error-responses.md`.
 - Не меняются: правила импортов в `AGENTS.md` и depguard, `go.mod` (новых зависимостей нет), gRPC auth и клиент toolkit, события NATS, CI.
 - Фронтенд (отдельный репозиторий): синхронное обновление под новый HTTP-контракт; состав изменений — раздел «Контрактный диф для фронтенда» в `design.md`.

@@ -67,11 +67,11 @@
 
 ### Requirement: Единая таблица кодов ответов
 
-Код ответа SHALL определяться по ошибке домена через `errors.Is` таблицей «ошибка → код»: одна на сервис в слое портов, пары у всех сервисов одни — `ErrInvalidParam` — 400; `ErrUnauthorized` и `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. `err_msg` SHALL быть открытым текстом кода ответа, без текста обёрток; ошибка вне таблицы — 500, `internal error`.
+Код ответа SHALL определяться по ошибке домена через `errors.Is` таблицей «ошибка → код» сервиса в слое портов; ошибка SHALL иметь один код в каждой таблице, где она объявлена: `ErrInvalidParam` — 400; `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. `err_msg` SHALL быть открытым текстом кода ответа без текста обёрток; ошибка вне таблицы — 500, `internal error`.
 
 #### Scenario: Код по строке таблицы
 
-- **WHEN** обработчик любого сервиса возвращает завёрнутую ошибку домена, перечисленную в таблице
+- **WHEN** обработчик любого сервиса возвращает завёрнутую ошибку домена, перечисленную в таблице этого сервиса
 - **THEN** ответ имеет код этой строки, а `err_msg` — открытый текст этого кода без текста обёрток
 
 #### Scenario: Ошибка вне таблицы

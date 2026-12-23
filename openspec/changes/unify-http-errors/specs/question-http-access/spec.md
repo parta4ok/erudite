@@ -4,7 +4,7 @@
 
 ### Requirement: Единообразное тело ошибки
 
-Все ответы об ошибках (4xx/5xx) HTTP-API question SHALL нести тело `{"status_code": <int>, "err_msg": "<string>"}` с `Content-Type: application/json`, сформированное единой функцией toolkit; код ответа SHALL определяться таблицей строк «ошибка → код» сервиса question с общими для всех сервисов парами.
+Все ответы об ошибках (4xx/5xx) HTTP-API question SHALL нести тело `{"status_code": <int>, "err_msg": "<string>"}` с `Content-Type: application/json`, сформированное единой функцией toolkit; код ответа SHALL определяться таблицей строк «ошибка → код» сервиса question — с теми же кодами ошибок, что в таблицах остальных сервисов.
 
 #### Scenario: Ошибка валидации в обработчике
 

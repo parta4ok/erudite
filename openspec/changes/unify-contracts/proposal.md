@@ -21,7 +21,7 @@
 ### Modified Capabilities
 
 - `auth-http-access`: error envelope, 200 на signin и код отказа, путь `mentor-groups`, объём именования полей, ответы роутера на неизвестный путь.
-- `question-http-access`: error envelope, 409 на повторное завершение, 422.
+- `question-http-access`: error envelope, 409 на повторное завершение, 422, ключ `student_ids` во внутреннем запросе пройденных тем.
 - `reporting-http-access`: 202 вместо 200, 503 при переполнении очереди, error envelope.
 - `report-delivery`: ответ auth без данных выражается статус-кодом gRPC, а не сообщением `Error`.
 
@@ -34,6 +34,6 @@
 - reporting: HTTP-обработчики, очередь задач, адаптер `auth_service`, consumer, publisher, HTML-рендеринг, DTO.
 - notificationhub: consumer, `NormalEvent`, нотификаторы; удаление `notificationhub/pkg/dto/event_dto.go`.
 - Tooling: `taskfile.yml` (область разбора swag), `.github/workflows/ci.yml` (job `contracts`), `test/ci` (ограничители нового job), `question/internal/port/http/tests` (контракт сваггеров).
-- Документация: `AGENTS.md`, `docs/auth/docs.md`, `question/docs/API.md`, `docs/question/docs.md`, `question/docs/DEVELOPMENT.md`, `question/docs/DEPLOYMENT.md`, `question/docs/swagger.json` (устаревшая копия — удалить), `docs/adr/service-health.md`; новые ADR — по решениям дизайна.
+- Документация: `AGENTS.md`, `docs/auth/docs.md`, `question/docs/API.md`, `docs/question/docs.md`, `question/docs/DEVELOPMENT.md`, `question/docs/DEPLOYMENT.md`, `question/docs/swagger.json`, `auth/docs/swagger.json` (устаревшие копии — удалить), `docs/adr/service-health.md`; новые ADR — по решениям дизайна.
 - Внешнее: установка генераторов в CI с закреплёнными версиями (`protoc` — архив с GitHub Releases).
 - Фронтенд (отдельный репозиторий): синхронное обновление под новый HTTP-контракт; состав изменений — раздел «Контрактный диф для фронтенда» в `design.md`.

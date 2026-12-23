@@ -60,19 +60,19 @@
 
 #### Scenario: Пустой текст ошибки
 
-- **WHEN** обработчик возвращает ошибку с пустым текстом
+- **WHEN** тело ошибки формируется единой функцией toolkit с пустым текстом
 - **THEN** в теле ответа ключ `err_msg` присутствует с пустым значением
 
 ## ADDED Requirements
 
 ### Requirement: Единая таблица кодов ответов
 
-Код HTTP-ответа SHALL определяться по ошибке домена единой таблицей, общей для всех сервисов: `ErrInvalidParam` — 400; `ErrUnauthorized` и `[З1-А]` `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. Для ошибок таблицы `err_msg` SHALL содержать текст ошибки домена; ошибка вне таблицы даёт 500 с текстом `internal error`.
+Код HTTP-ответа SHALL определяться по ошибке домена единой таблицей, общей для всех сервисов: `ErrInvalidParam` — 400; `ErrUnauthorized` и `[З1-А]` `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. Для ошибок таблицы `err_msg` SHALL содержать текст sentinel-ошибки совпавшей строки — без текста обёрток; ошибка вне таблицы даёт 500 с текстом `internal error`.
 
 #### Scenario: Код по строке таблицы
 
-- **WHEN** обработчик любого сервиса возвращает ошибку домена, перечисленную в таблице
-- **THEN** ответ имеет код этой строки, а `err_msg` — текст ошибки
+- **WHEN** обработчик любого сервиса возвращает завёрнутую ошибку домена, перечисленную в таблице
+- **THEN** ответ имеет код этой строки, а `err_msg` — текст sentinel-ошибки этой строки без текста обёрток
 
 #### Scenario: Ошибка вне таблицы
 

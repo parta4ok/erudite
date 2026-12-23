@@ -55,7 +55,7 @@
 
 ### Requirement: Клиенты мапят коды в ошибки домена
 
-Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды всех RPC в ошибки домена одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, `Unauthenticated` → `ErrUnauthorized`, любой иной код и транспортный сбой → `ErrInternal`, — сохраняя цепочку ошибок. Сервисы-потребители SHALL НЕ разбирать статус-коды самостоятельно. `[З4-А]` Ошибки клиента — те же значения, что sentinel-ошибки `entities` сервисов-потребителей: перевод не требуется.
+Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды всех RPC в ошибки домена одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, `Unauthenticated` → `ErrUnauthorized`, любой иной код и транспортный сбой → `ErrInternal`. Сервисы-потребители SHALL сопоставлять ошибку клиента с sentinel-ошибкой и НЕ SHALL разбирать статус-коды. `[З4-А]` Ошибки клиента — те же значения, что sentinel-ошибки `entities` потребителей: перевод не требуется.
 
 #### Scenario: NotFound из auth
 
@@ -72,7 +72,11 @@
 - **WHEN** соединение с auth закрыто до ответа
 - **THEN** клиент возвращает `ErrInternal`, без паники
 
+### Requirement: Ошибка клиента хранит sentinel-ошибку и причину
+
+Ошибка клиента SHALL быть обёрткой sentinel-ошибки через `pkg/errors`: `errors.Is` находит sentinel-ошибку через дальнейшие обёртки потребителя, текст статус-кода SHALL сохраняться в сообщении ошибки.
+
 #### Scenario: Цепочка сохраняется
 
-- **WHEN** auth возвращает статус-код
-- **THEN** на ошибке клиента работают `status.Code(err)` и `errors.Is`
+- **WHEN** auth возвращает `NotFound` с текстом причины, и потребитель заворачивает ошибку клиента через `pkg/errors`
+- **THEN** `errors.Is` находит `ErrNotFound` через обёртку потребителя, а текст ошибки клиента содержит текст причины

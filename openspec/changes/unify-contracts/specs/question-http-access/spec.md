@@ -62,3 +62,12 @@
 
 - **WHEN** сессия завершается после истечения времени
 - **THEN** ответ содержит `is_success: false` и `grade: "session expired"`
+
+### Requirement: Идентификаторы студентов в запросе пройденных тем
+
+Внутренний эндпоинт question `POST /kvs/v1/passed_topics` (вызывает reporting) SHALL принимать список идентификаторов студентов в теле под ключом `student_ids`; ключ `students_ids` SHALL отсутствовать.
+
+#### Scenario: Запрос пройденных тем по идентификаторам
+
+- **WHEN** reporting вызывает `POST /kvs/v1/passed_topics` с телом `{"student_ids": ["<id-1>", "<id-2>"]}`
+- **THEN** сервис question получает идентификаторы `<id-1>` и `<id-2>` и возвращает пройденные темы по ним

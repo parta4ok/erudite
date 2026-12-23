@@ -7,7 +7,9 @@ import (
 	"net/http"
 
 	"github.com/parta4ok/kvs/question/internal/entities"
+	"github.com/parta4ok/kvs/question/internal/port/http/httperr"
 	"github.com/parta4ok/kvs/question/pkg/dto"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -87,7 +89,7 @@ func (s *Server) GetPassedStudentsTopics(resp http.ResponseWriter, req *http.Req
 		err := errors.Wrapf(entities.ErrInvalidParam, "decode req body to studentsDTO failure: %v", err)
 		slog.Error("decode req body to studentsDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -96,7 +98,7 @@ func (s *Server) GetPassedStudentsTopics(resp http.ResponseWriter, req *http.Req
 		err := errors.Wrap(err, "GetPassedStudentsTopics")
 		slog.Error("GetPassedStudentsTopics", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 	var passedTopicsDTO = dto.StudentsTopicsDTO{
@@ -122,7 +124,7 @@ func (s *Server) GetPassedStudentsTopics(resp http.ResponseWriter, req *http.Req
 		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
 		slog.Error("marshal failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -131,35 +133,9 @@ func (s *Server) GetPassedStudentsTopics(resp http.ResponseWriter, req *http.Req
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
 	slog.Info("GetPassedStudentsTopics completed successfully")
-}
-
-func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	errDTO := dto.ErrorDTO{
-		StatusCode: statusCode,
-		ErrMsg:     err.Error(),
-	}
-
-	switch {
-	case errors.Is(err, entities.ErrInvalidParam):
-		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, entities.ErrNotFound):
-		errDTO.StatusCode = http.StatusNotFound
-	}
-
-	errDtoData, err := json.Marshal(&errDTO)
-	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
-		slog.Error("marshal failure", "error", err.Error())
-		http.Error(resp, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	resp.WriteHeader(errDTO.StatusCode)
-	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
 }

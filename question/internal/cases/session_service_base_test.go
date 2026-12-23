@@ -580,6 +580,107 @@ func TestSessionServiceBase_CompleteSession_ForbiddenForAnotherUser(t *testing.T
 	require.Nil(t, result)
 }
 
+// QHA «Обрабатываемая ошибка содержимого»: «Тема без вопросов» — пустой набор
+// вопросов даёт ErrUnprocessableEntity, StoreSession не вызывается.
+func TestSessionServiceBase_CreateSession_TopicWithoutQuestions(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	generator.EXPECT().GenerateID().Return("123")
+	sessionStorage.EXPECT().IsDailySessionLimitReached(gomock.Any(), "1",
+		[]string{"Go"}, 1).Return(false, nil)
+	storage.EXPECT().GetQuestions(gomock.Any(), []string{"Go"}).Return(
+		[]entities.Question{}, nil)
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	sessionID, questions, err := service.CreateSession(context.Background(), "1",
+		[]string{"Go"}, 1)
+
+	require.ErrorIs(t, err, entities.ErrUnprocessableEntity)
+	require.Equal(t, "", sessionID)
+	require.Nil(t, questions)
+}
+
+// QHA «Обрабатываемая ошибка содержимого»: «Вопросы есть не по всем темам» —
+// вопросы есть хотя бы по одной теме, сессия создаётся.
+func TestSessionServiceBase_CreateSession_QuestionsOnlyForOneTopic(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	generator.EXPECT().GenerateID().Return("123")
+	sessionStorage.EXPECT().IsDailySessionLimitReached(gomock.Any(), "1",
+		[]string{"Go", "Databases"}, 1).Return(false, nil)
+
+	mockQuestion := entitiesTestdata.NewMockQuestion(ctrl)
+	mockQuestion.EXPECT().ID().Return("q-1").AnyTimes()
+	storage.EXPECT().GetQuestions(gomock.Any(), []string{"Go", "Databases"}).Return(
+		[]entities.Question{mockQuestion}, nil)
+	storage.EXPECT().StoreSession(gomock.Any(), gomock.Any()).Return(nil)
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	sessionID, questions, err := service.CreateSession(context.Background(), "1",
+		[]string{"Go", "Databases"}, 1)
+
+	require.NoError(t, err)
+	require.Equal(t, "123", sessionID)
+	require.Len(t, questions, 1)
+}
+
+// QHA «Повторное завершение сессии»: «Чужая завершённая сессия» — владелец
+// проверяется до состояния, завершённая сессия другого пользователя даёт
+// ErrForbidden, сессия не изменяется (StoreSession не вызывается).
+func TestSessionServiceBase_CompleteSession_CompletedSessionOfAnotherUser(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	question, err := (&entities.QuestionFactory{}).NewQuestion("q-1",
+		entities.SingleSelection, "go-basics", "What is GOROOT?",
+		[]string{"variant-1", "variant-2"}, []string{"variant-1"})
+	require.NoError(t, err)
+
+	answer, err := entities.NewUserAnswer("q-1", []string{"variant-1"})
+	require.NoError(t, err)
+
+	state := entities.NewCompletedSessionState(
+		map[string]entities.Question{"q-1": question}, nil,
+		[]*entities.UserAnswer{answer}, time.Now().UTC().Add(-time.Hour), false)
+	session := entities.NewSessionWithCustomState("sess-1", "owner-1",
+		[]string{"go-basics"}, state)
+
+	storage.EXPECT().GetSessionBySessionID(gomock.Any(), "sess-1").Return(session, nil)
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	result, err := service.CompleteSession(context.Background(), "sess-1", "intruder-2",
+		[]*entities.UserAnswer{})
+
+	require.ErrorIs(t, err, entities.ErrForbidden)
+	require.Nil(t, result)
+}
+
 func TestSessionServiceBase_GetPassedStudentsTopics(t *testing.T) {
 	type stages struct {
 		GetPassedTopicsSettings func(ctx context.Context, t *testing.T, storage *testdata.MockStorage, students []string, passedTopics map[string][]*entities.Topic, err error)

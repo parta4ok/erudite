@@ -31,7 +31,7 @@ func (state *InitSessionState) GetStatus() string {
 func (state *InitSessionState) SetQuestions(questions map[string]Question,
 	duration time.Duration) error {
 	if len(questions) == 0 {
-		return errors.Wrap(ErrInvalidParam, "questions for selected topics not changed")
+		return errors.Wrap(ErrUnprocessableEntity, "questions for selected topics not changed")
 	}
 
 	activeState := NewActiveSessionState(questions, state.stateHolder, duration)

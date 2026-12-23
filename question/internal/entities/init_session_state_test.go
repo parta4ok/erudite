@@ -64,6 +64,7 @@ func TestInitSessionState_SetQuestions_EmptyQuestions(t *testing.T) {
 	err := state.SetQuestions(questions, duration)
 
 	require.Error(t, err)
+	require.ErrorIs(t, err, entities.ErrUnprocessableEntity)
 	require.Contains(t, err.Error(), "questions for selected topics not changed")
 }
 

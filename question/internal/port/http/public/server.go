@@ -8,9 +8,10 @@ import (
 
 	"github.com/go-chi/chi"
 	"github.com/parta4ok/kvs/question/internal/entities"
+	"github.com/parta4ok/kvs/question/internal/port/http/httperr"
 	"github.com/parta4ok/kvs/question/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
-	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -120,7 +121,7 @@ func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		slog.Error("ShowTopics failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -131,7 +132,7 @@ func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
 		slog.Error("marshal failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -140,7 +141,7 @@ func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 }
@@ -179,7 +180,7 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
 		slog.Error("subject missing in context", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -188,7 +189,7 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInvalidParam, "decode req body to topicsDTO failure: %v", err)
 		slog.Error("decode req body to topicsDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -197,7 +198,7 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "CreateSession failure")
 		slog.Error("CreateSession failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -223,7 +224,7 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
 		slog.Error("marshal failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -232,7 +233,7 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 }
@@ -267,7 +268,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "sessionID invalid")
 		slog.Error("sessionID invalid", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -277,7 +278,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 			"decode request body to userAnswersListDTO failure: %v", err)
 		slog.Error("decode request body to userAnswersListDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -285,10 +286,10 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 	for _, answerDTO := range userAnswersListDTO.AnswersList {
 		userAnswer, err := entities.NewUserAnswer(answerDTO.QuestionID, answerDTO.Answers)
 		if err != nil {
-			err := errors.Wrapf(entities.ErrInvalidParam, "create user answer failure: %v", err)
+			err = errors.Wrap(err, "create user answer failure")
 			slog.Error("create user answer failure", "error", err.Error())
 			span.SetError(err)
-			s.errProcessing(resp, err)
+			httpx.Error(resp, err, httperr.StatusMap)
 			return
 		}
 		userAnswers = append(userAnswers, userAnswer)
@@ -299,7 +300,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
 		slog.Error("subject missing in context", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -308,7 +309,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "CompleteSession failure")
 		slog.Error("CompleteSession failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -322,7 +323,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
 		slog.Error("marshal failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -331,7 +332,7 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -365,7 +366,7 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
 		slog.Error("subject missing in context", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -374,7 +375,7 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 		err := errors.Wrap(err, "GetAllCompletedUserSessions failure")
 		slog.Error("GetAllCompletedUserSessions failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -387,7 +388,7 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 			err = errors.Wrap(err, "extractDataFromCompleteSession failure")
 			slog.Error("extractDataFromCompleteSession failure", "error", err.Error())
 			span.SetError(err)
-			s.errProcessing(resp, err)
+			httpx.Error(resp, err, httperr.StatusMap)
 			return
 		}
 
@@ -399,7 +400,7 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
 		slog.Error("marshal failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
@@ -408,41 +409,11 @@ func (s *Server) GetAllCompletedUserSessions(resp http.ResponseWriter, req *http
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, httperr.StatusMap)
 		return
 	}
 
 	slog.Info("CompleteSession completed successfully")
-}
-
-func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	errDTO := dto.ErrorDTO{
-		StatusCode: statusCode,
-		ErrMsg:     err.Error(),
-	}
-
-	switch {
-	case errors.Is(err, entities.ErrInvalidParam):
-		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, entities.ErrForbidden) || errors.Is(err, accessor.ErrAssertion):
-		errDTO.StatusCode = http.StatusForbidden
-	case errors.Is(err, entities.ErrNotFound):
-		errDTO.StatusCode = http.StatusNotFound
-	case errors.Is(err, middleware.ErrUnauthorized):
-		errDTO.StatusCode = http.StatusUnauthorized
-	}
-
-	errDtoData, err := json.Marshal(&errDTO)
-	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
-		slog.Error("marshal failure", "error", err.Error())
-		http.Error(resp, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	resp.WriteHeader(errDTO.StatusCode)
-	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
 }
 
 func (s *Server) extractDataFromCompleteSession(session entities.Session) (

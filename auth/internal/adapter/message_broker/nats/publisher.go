@@ -41,7 +41,7 @@ func (p *Publisher) SendEvent(ctx context.Context, event entities.Event) error {
 		Recipient: natsDTO.DynamicUserDTO(*event.Recipient()),
 	}
 
-	slog.Info("new event dto", slog.Any("event", eventDTO))
+	slog.Info("new event dto", slog.String("kind", eventDTO.Kind))
 
 	message, err := json.Marshal(eventDTO)
 	if err != nil {

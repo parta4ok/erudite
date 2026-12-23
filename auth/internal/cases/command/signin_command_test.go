@@ -7,6 +7,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -38,6 +39,16 @@ func TestSignInCommand_Exec(t *testing.T) {
 			},
 			wantErr: true,
 			resErr:  errTest,
+		},
+		{
+			// Unknown user is indistinguishable from a wrong password (design D1, point 7).
+			name: "unknown user",
+			stage: stage{
+				GetUserByUsernameSettings: setGetUserByUsername,
+				GetUserByUsernameErr:      errors.Wrap(entities.ErrNotFound, "user not found"),
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidPassword,
 		},
 		{
 			name: "2",

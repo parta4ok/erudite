@@ -528,6 +528,8 @@ func getJwt(t *testing.T) string {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
 	type Token struct {
 		Token string `json:"token"`
 	}

@@ -1,6 +1,7 @@
 package public_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	public "github.com/parta4ok/kvs/auth/internal/port/http/public"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -94,9 +97,9 @@ func TestServer_GetMentorGroups(t *testing.T) {
 			require.Equal(it, tc.wantStatus, rec.Code)
 
 			if tc.wantStatus == http.StatusForbidden {
-				var errDTO dto.ErrorDTO
-				require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &errDTO))
-				require.Equal(it, http.StatusForbidden, errDTO.StatusCode)
+				var errResp httpx.ErrorResponse
+				require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &errResp))
+				require.Equal(it, http.StatusForbidden, errResp.StatusCode)
 
 				return
 			}
@@ -108,6 +111,193 @@ func TestServer_GetMentorGroups(t *testing.T) {
 				Name:     "Group",
 				Students: []dto.StudentDTO{{ID: "student-id", Name: "student@kvs.ru", Fullname: "Student"}},
 			}}, groups)
+		})
+	}
+}
+
+func TestServer_Signin(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// rawBody non-empty: sent as-is (broken JSON); otherwise marshaled from login and password.
+		rawBody    string
+		login      string
+		password   string
+		execResult *entities.CommandResult
+		execErr    error
+		wantStatus int
+		wantBody   string
+	}{
+		{
+			name:       "signin without token",
+			login:      "admin@kvs.ru",
+			password:   "password123",
+			execResult: &entities.CommandResult{Success: true, Message: "jwt-token"},
+			wantStatus: http.StatusOK,
+			wantBody:   `{"token": "jwt-token"}`,
+		},
+		{
+			name:       "unknown user",
+			login:      "unknown@kvs.ru",
+			password:   "password123",
+			execErr:    errors.Wrap(entities.ErrInvalidPassword, "GetUserByUsername: unknown user"),
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   `{"status_code": 401, "err_msg": "unauthorized"}`,
+		},
+		{
+			name:       "wrong password",
+			login:      "admin@kvs.ru",
+			password:   "wrong-password",
+			execErr:    errors.Wrapf(entities.ErrInvalidPassword, "approvePassword failure: hash mismatch"),
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   `{"status_code": 401, "err_msg": "unauthorized"}`,
+		},
+		{
+			name:       "storage failure",
+			login:      "admin@kvs.ru",
+			password:   "password123",
+			execErr:    errors.New("db is down"),
+			wantStatus: http.StatusInternalServerError,
+			wantBody:   `{"status_code": 500, "err_msg": "internal error"}`,
+		},
+		{
+			name:       "invalid json body",
+			rawBody:    `{`,
+			wantStatus: http.StatusBadRequest,
+			wantBody:   `{"status_code": 400, "err_msg": "invalid param"}`,
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(it *testing.T) {
+			it.Parallel()
+
+			ctrl := gomock.NewController(it)
+			it.Cleanup(ctrl.Finish)
+
+			factory := casetestdata.NewMockCommandFactory(ctrl)
+
+			if tc.execResult != nil || tc.execErr != nil {
+				command := entitiestestdata.NewMockCommand(ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return(tc.execResult, tc.execErr)
+
+				factory.EXPECT().NewSignInCommand(tc.login, tc.password).Return(command)
+			}
+
+			svc, err := public.New(public.WithFactory(factory))
+			require.NoError(it, err)
+
+			router := chi.NewRouter()
+			router.Post("/auth/v1/signin", svc.Signin)
+
+			body := tc.rawBody
+			if body == "" {
+				data, err := json.Marshal(&dto.SigninRequestDTO{Login: tc.login, Password: tc.password})
+				require.NoError(it, err)
+				body = string(data)
+			}
+
+			// No Authorization header: signin is a public route.
+			req, err := http.NewRequest(http.MethodPost, "/auth/v1/signin", bytes.NewReader([]byte(body)))
+			require.NoError(it, err)
+
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			require.Equal(it, tc.wantStatus, rec.Code)
+			require.Equal(it, "application/json", rec.Header().Get("Content-Type"))
+			require.JSONEq(it, tc.wantBody, rec.Body.String())
+		})
+	}
+}
+
+func TestServer_Signin_TableRows(t *testing.T) {
+	t.Parallel()
+
+	// Every row of the auth table on a pkg/errors-wrapped error: the wrap text
+	// must not reach the client.
+	tests := []struct {
+		name       string
+		execErr    error
+		wantStatus int
+		wantMsg    string
+	}{
+		{
+			name:       "ErrInvalidParam",
+			execErr:    errors.Wrap(entities.ErrInvalidParam, "handler wrap"),
+			wantStatus: http.StatusBadRequest,
+			wantMsg:    "invalid param",
+		},
+		{
+			name:       "ErrInvalidPassword",
+			execErr:    errors.Wrap(entities.ErrInvalidPassword, "handler wrap"),
+			wantStatus: http.StatusUnauthorized,
+			wantMsg:    "unauthorized",
+		},
+		{
+			name:       "ErrForbidden",
+			execErr:    errors.Wrap(entities.ErrForbidden, "handler wrap"),
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "forbidden",
+		},
+		{
+			name:       "ErrNotFound",
+			execErr:    errors.Wrap(entities.ErrNotFound, "handler wrap"),
+			wantStatus: http.StatusNotFound,
+			wantMsg:    "not found",
+		},
+		{
+			name:       "ErrAlreadyExists",
+			execErr:    errors.Wrap(entities.ErrAlreadyExists, "handler wrap"),
+			wantStatus: http.StatusConflict,
+			wantMsg:    "conflict",
+		},
+		{
+			name:       "error outside the table",
+			execErr:    errors.New("unexpected failure"),
+			wantStatus: http.StatusInternalServerError,
+			wantMsg:    "internal error",
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(it *testing.T) {
+			it.Parallel()
+
+			ctrl := gomock.NewController(it)
+			it.Cleanup(ctrl.Finish)
+
+			factory := casetestdata.NewMockCommandFactory(ctrl)
+
+			command := entitiestestdata.NewMockCommand(ctrl)
+			command.EXPECT().Exec(gomock.Any()).Return(nil, tc.execErr)
+			factory.EXPECT().NewSignInCommand("admin@kvs.ru", "password123").Return(command)
+
+			svc, err := public.New(public.WithFactory(factory))
+			require.NoError(it, err)
+
+			router := chi.NewRouter()
+			router.Post("/auth/v1/signin", svc.Signin)
+
+			data, err := json.Marshal(&dto.SigninRequestDTO{Login: "admin@kvs.ru", Password: "password123"})
+			require.NoError(it, err)
+
+			req, err := http.NewRequest(http.MethodPost, "/auth/v1/signin", bytes.NewReader(data))
+			require.NoError(it, err)
+
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			require.Equal(it, tc.wantStatus, rec.Code)
+			require.Equal(it, "application/json", rec.Header().Get("Content-Type"))
+
+			var errResp httpx.ErrorResponse
+			require.NoError(it, json.Unmarshal(rec.Body.Bytes(), &errResp))
+			require.Equal(it, tc.wantStatus, errResp.StatusCode)
+			require.Equal(it, tc.wantMsg, errResp.ErrMsg)
 		})
 	}
 }

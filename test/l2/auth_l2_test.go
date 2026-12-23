@@ -137,6 +137,38 @@ func TestAuthEndpoints_TokenSemantics(t *testing.T) {
 	}
 }
 
+func TestSignin_WrongPassword(t *testing.T) {
+	t.Parallel()
+
+	type AuthData struct {
+		Login    string `json:"login"`
+		Password string `json:"password"`
+	}
+
+	data, err := json.Marshal(&AuthData{Login: "admin@kvs.ru", Password: "wrong-password"})
+	require.NoError(t, err)
+
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	resp, err := client.Post(authBaseURL+"/signin", "application/json", bytes.NewReader(data))
+	require.NoError(t, err)
+	defer func() {
+		err = resp.Body.Close()
+		require.NoError(t, err)
+	}()
+
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	require.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+
+	var body struct {
+		StatusCode int    `json:"status_code"`
+		ErrMsg     string `json:"err_msg"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, http.StatusUnauthorized, body.StatusCode)
+	require.Equal(t, "unauthorized", body.ErrMsg)
+}
+
 func Test_GetMentorGroups_AnotherMentorForbidden(t *testing.T) {
 	t.Parallel()
 

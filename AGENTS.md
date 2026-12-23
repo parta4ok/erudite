@@ -122,7 +122,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - NEVER commit to or push to `main` directly. Every change — code, configuration, documentation, OpenSpec artifacts, generated files, one-line fixes — goes through a branch and a PR. There is no "docs-only" or "harmless" carve-out.
 - Before any commit or push, verify the current branch (`git branch --show-current`). Chain git commands with `&&` so a failed step stops the sequence instead of continuing on the wrong branch.
-- Merging a PR is allowed only after the user's approval of that PR and a green CI. `--admin` merges still require that approval.
+- Merging a PR is allowed only after the user's approval of that PR and a green CI. `--admin` merges still require that approval. The only exception is a fast-track PR — a bug with a reproduction that changes no contract (small bugs may be batched into one PR): it merges on a green CI and the reviewer's `approve`, without a separate owner question; the orchestrator reports the merge afterwards. Regular PRs, the archive step, and anything that touches a contract still require the owner's explicit confirmation.
 
 ## Workflow: spec-driven
 
@@ -131,9 +131,11 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Planning boundary: `propose` creates artifacts only; implementation is a separate step (`apply`); archive the change after merge.
 - Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed; documentation affected by the change is updated in the same PR. Never claim done without running the checks.
 - If a requirement admits interpretations that affect behavior or contract: ask, do not assume.
+- Spec = tests: for mechanical changes (renames, response codes) scenarios are not written in prose — the brief carries a contract table and the engineer writes tests against it.
 - New dependencies (go.mod changes) require user approval with justification.
 - Base images are pinned to specific versions in `dockerfile` and `toolkit/nats/migrations/dockerfile`; `latest` is not used. Update them periodically like other dependencies — a single edit in both files; after an update `task services:build`, L1 and L2 must be green.
 - Changes outside the current epic (tooling, agent configuration, unrelated fixes) go through a separate bd task with its own PR. After it merges, actualize the epic working branch (merge or rebase) and continue the epic work.
+- Remarks found along the way that are not part of the change's spec do not expand the epic: whoever noticed them files them as bugs in the bugs epic (`study_platform-50a`) with a priority P1/P2/P3 (criteria and order of work live in the epic). A change keeps only its spec, blocking review remarks on its own diff, and minimal pipeline unblocking (CI, stand). Bug batches run between epic tasks by priority; P1 at the nearest epic pause, not in the middle of a writing stage. A bug whose place is rewritten by the change's spec is closed by the engineer as absorbed — no separate task in the change.
 
 ## CI
 
@@ -155,11 +157,12 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 ## Design patterns
 
 - Before implementing, analyze applicability of proven design patterns. Already used in the project: command, factory, options, chain of responsibility, state. Do not limit analysis to this list.
-- Introducing a pattern not yet used in the project requires discussion and user approval. The decision is recorded in the change's `design.md`; the review agent validates the implementation against that recorded decision.
+- Introducing a pattern not yet used in the project requires discussion and user approval. The decision is recorded in the change's `design.md`; the critic validates the design against that recorded decision.
 
 ## Testing
 
 - Coverage is not gated and is currently below target; it is measured with `go test -cover ./...`. The gate and the measured state belong to the `harden-tests` change.
+- Tests belong to the task's engineer: he writes them before code in the same run; the reviewer checks their sufficiency. For mechanical changes the source is the brief's contract table.
 - `ports`, `adapters`: happy path + main corner cases.
 - Infrastructure adapters: build tag `KVS_TEST_L1`; integration tests: `KVS_TEST_L2`.
 
@@ -176,33 +179,34 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Tracker hygiene
 
-- Start work with `bd claim` (+ heartbeat); in the multi-agent pipeline the orchestrator claims and holds the lease. Update status when done. One task = one branch = one PR.
+- Start work with `bd claim` (+ heartbeat); in the multi-agent pipeline the orchestrator claims and holds the lease. Update status when done. Unit of work — one PR up to ~10 tasks (soft limit); larger work splits. One task = one branch = one PR.
+- Coordination in bd is brief: stages `brief`, `build`, `review`, `await-merge`, `archive` (+ `critique` for architectural briefs) via `bd set-state`; control comment up to 5 lines; agents' reports are their own comments in bd.
 
 ## Multi-agent pipeline
 
-Eight roles with isolated contexts, each defined in `.agents/roles/<role>.md` (mission, inputs, outputs, prohibitions, done criteria). The behavioral contract is the `agent-workflow` spec in `openspec/specs/`; the operating procedure is the `agent-team` skill.
+Roles with isolated contexts, each defined in `.agents/roles/<role>.md` (mission, inputs, outputs, prohibitions, done criteria). The behavioral contract is the `agent-workflow` spec in `openspec/specs/`; the operating procedure is the `agent-team` skill.
 
-- **Orchestrator** (`.agents/roles/orchestrator.md`): the owner's main session. Dispatches roles, keeps pipeline state in bd (`bd set-state <task> stage=…`, checkpoints in task comments), owns git mechanics (branch, checkpoint commits, push, PR) and reports status. Never merges without the owner's explicit command.
-- **Strategist**: turns the owner's vector into a feature brief in bd.
-- **Architect**: creates the whole change (proposal, spec scenarios, design, tasks) strictly from the brief and answers the critic. A pattern or dependency not yet used in the project needs the owner's approval, requested in a form the owner can study: the pattern itself, the problem it solves, alternatives, where it applies, its cost.
-- **Critic**: independent review of spec and design before any code; development starts only after `approve`.
-- **Tester**: owns tests; writes them before implementation (TDD) together with compile skeletons; files bugs and is the only one who closes them.
-- **Developer**: implements strictly per `tasks.md` and `design.md` on a standard (not the strongest) model; never edits tests.
-- **Reviewer**: independent review of the PR diff — code and tests — against the spec.
+- **Orchestrator** (`.agents/roles/orchestrator.md`): the owner's main session. Writes the task brief (10–20 lines: outcome, constraints, contract table when the contract changes, done criteria, artifact links, «architectural» mark for a new pattern, inter-service contract or new dependency); dispatches roles; keeps pipeline state in bd (claim; stages `brief`, `build`, `review`, `await-merge`, `archive` and `critique` for architectural briefs; control comment ≤ 5 lines); owns git mechanics — branch, checkpoint commits, push, PR, merging lane branches into the task branch before review; checks run budgets after the fact. Never merges without the owner's explicit command (the only exception is a fast-track PR, see Protected branches).
+- **Architect**: for an architectural brief — creates the whole change (proposal, spec deltas, design, tasks) strictly from the brief and answers the critic. A pattern or dependency not yet used in the project needs the owner's approval, requested in a form the owner can study: the pattern itself, the problem it solves, alternatives, where it applies, its cost.
+- **Critic**: only for an architectural brief — independent review of spec and design before any code; the build starts only after `approve`.
+- **Engineer**: one run — reads the brief and the code map (`.agents/CODE-MAP.md`), writes tests (red), then code (green), runs local gates, writes the result to bd himself (≤ 15 lines: what is done, scenario → test, what is not) and returns ≤ 5 lines to the orchestrator. Tests of the task belong to him.
+- **Reviewer**: reads only the PR diff, the brief and the spec deltas — no independent reproduction; verdict and a list of blocking remarks.
 - **Auditor**: drift, obsolescence and refactoring; owner of documentation accuracy.
+- **Strategist**: ad hoc for the owner's vector and backlog, outside the pipeline (task briefs are written by the orchestrator); defect and flake investigations run as `tester-investigator` (role `.agents/roles/tester.md`).
 
-Pipeline: brief → design ⇄ critique → ◆ owner approves the spec → tests (red) → implementation (green) → local gates → review ⇄ fixes → ◆ owner approves the PR and commands the merge → archive. Fast-track (strategist, architect and critic skipped) is allowed only for a bug with a reproduction that changes no contract, and only after the owner confirms it.
+Pipeline: brief → (architectural: design ⇄ critique; contract change: ◆ owner approves the spec) → build → review ⇄ fixes → ◆ owner approves the PR and commands the merge → archive. Bugfixes and internal refactorings that change no contract go from the brief straight to build and PR. Fast-track is allowed only for a bug with a reproduction that changes no contract; small bugs are batched into a single PR, which merges on a green CI and the reviewer's `approve` without a separate owner question — the orchestrator reports the merge afterwards. Regular PRs, the archive step, and anything touching a contract require the owner's explicit confirmation.
 
 Operating rules:
 
-- One write lane: writing stages run one at a time in the working tree; read-only roles run in parallel and read a committed ref.
+- Write lanes: up to two independent groups run in parallel in separate worktrees (lane branches off the task's base branch); groups sharing files run in one lane; the orchestrator merges lane branches into the task branch before review.
 - Context passes through artifacts and bd, never through chat history; the orchestrator recovers from bd after a session break.
 - Every feedback loop is bounded (critique ≤ 3 rounds, review ≤ 3, fixes ≤ 3); at the limit the orchestrator escalates to the owner instead of looping.
-- Documentation affected by a change (readme, docs, AGENTS.md, specs, roles and skills) is updated in the same PR and verified by the reviewer.
-- Deferred: DevOps and on-call roles, parallel write lanes (worktrees), autopilot merge (`study_platform-w7v.3`).
+- Documentation affected by a change (readme, docs, AGENTS.md, specs, roles and skills) is updated in the same PR and verified by the reviewer; `.agents/CODE-MAP.md` — whenever packages are added or moved.
+- Run budgets are checked by the orchestrator after the fact: engineer ≤ 4M tokens, reviewer ≤ 2M, critic ≤ 3M, investigation ≤ 8M; on exceeding — stop, a narrower brief or a split, the fact recorded in bd.
+- Deferred: DevOps and on-call roles, autopilot merge (`study_platform-w7v.3`).
 
-Coordination bus is bd: claims (by the orchestrator), `external-ref: openspec:<change-id>`, stages, checkpoints, verdicts. Gates: spec approval (human), merge (human, by command — branch protection requires green CI only), CI (required checks).
+Coordination bus is bd: claims (by the orchestrator), `external-ref: openspec:<change-id>`, stages, checkpoints, verdicts. Gates: spec approval (human — only on contract changes), merge (human, by command — the only exception is fast-track, see Protected branches; branch protection requires green CI only), CI (required checks).
 
-Economy rules: narrow research questions with memo-style answers; review the diff, not the codebase; fresh subagent per role instead of one long thread; repeat rounds in the same agent with the diff of fixes; tier models by task type — dispatch table in the agent-team skill (strong for research, critique and investigations; standard for test writing by seams, implementation and fast-track review; reasoning max only where the table says so); tokens are a budget: split large writing stages into separate runs, keep briefs narrow, no redundant self-verification.
+Economy rules: narrow briefs; review the diff, not the codebase; fresh subagent per role instead of one long thread; repeat rounds in the same agent with the diff of fixes; tier models by task type — dispatch table in the agent-team skill (strong for research, critique and investigations; standard for the engineer's build and fast-track review; reasoning max only where the table says so); tokens are a budget: split large writing stages into separate runs, no redundant self-verification.
 
 <!-- END PROJECT AGENT RULES (manually maintained) -->

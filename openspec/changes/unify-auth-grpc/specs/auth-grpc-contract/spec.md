@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Определяет контракт gRPC сервиса auth для потребителей монорепозитория: форма запросов и ответов, сообщение об ошибках статус-кодами и перевод статус-кодов в ошибки сервиса — собственные ошибки клиента toolkit, sentinel-ошибки сервиса в адаптере потребителя.
+Определяет контракт gRPC сервиса auth для потребителей монорепозитория: форма запросов и ответов, сообщение об ошибках статус-кодами и опциональный ментор в связке студент — получатель отчёта.
 
 ## ADDED Requirements
 
 ### Requirement: Ошибки через статус-коды
 
-Все RPC `AuthService` (`Introspect`, `GetLinkedUsers`, `GetMentorGroups`, `GetUserByID`, `GetGroupTitleByID`) SHALL сообщать об ошибках статус-кодами и НЕ SHALL включать сообщение `Error` в полезную нагрузку: пустой или некорректный идентификатор → `InvalidArgument`; пользователь, студент, группа или связка не найдены → `NotFound`; невалидный токен или удалённый пользователь при интроспекции → `Unauthenticated`; сбой хранилища → `Internal`. Текст статус-кода SHALL описывать причину отказа.
+Все RPC `AuthService` (`Introspect`, `GetLinkedUsers`, `GetMentorGroups`, `GetUserByID`, `GetGroupTitleByID`) SHALL сообщать об ошибках статус-кодами и НЕ SHALL включать сообщение `Error` в полезную нагрузку: пустой идентификатор → `InvalidArgument`; пользователь, студент, группа или связка не найдены → `NotFound`; невалидный токен или удалённый пользователь при интроспекции → `Unauthenticated`; сбой хранилища → `Internal`. Текст статус-кода SHALL описывать причину отказа.
 
 #### Scenario: Пользователь не найден
 
@@ -52,31 +52,3 @@
 
 - **WHEN** вызывается `GetLinkedUsers` для студента без группы
 - **THEN** статус OK, `student` заполнен, `recipient` не заполнен
-
-### Requirement: Клиент переводит статус-коды в свои ошибки
-
-Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды gRPC в собственные sentinel-ошибки пакета одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, любой иной код и транспортный сбой → `ErrInternal`. `Introspect` клиент SHALL возвращать без перевода: потребители интроспекции различают отказ по статус-коду, как сегодня.
-
-#### Scenario: NotFound из auth
-
-- **WHEN** auth возвращает `NotFound` на `GetUserByID`
-- **THEN** клиент возвращает ошибку, для которой `errors.Is` истинно для `ErrNotFound` пакета клиента
-
-#### Scenario: Остальные коды
-
-- **WHEN** auth возвращает `InvalidArgument`, `Unauthenticated` или любой иной код (`Unavailable`, `DeadlineExceeded`)
-- **THEN** клиент возвращает соответственно `ErrInvalidParam`, `ErrInternal`, `ErrInternal`
-
-#### Scenario: Транспортный сбой
-
-- **WHEN** соединение с auth закрыто до ответа
-- **THEN** клиент возвращает `ErrInternal`, без паники
-
-### Requirement: Ошибка адаптера хранит sentinel-ошибку и причину
-
-Адаптер сервиса-потребителя SHALL переводить ошибку клиента в sentinel-ошибку своего сервиса (`ErrInvalidParam`, `ErrNotFound`, `ErrInternal`) одной таблицей и НЕ SHALL разбирать статус-коды. Ошибка адаптера SHALL хранить sentinel-ошибку сервиса в цепочке: `errors.Is` находит её через дальнейшие обёртки потребителя; текст статус-кода SHALL сохраняться в сообщении ошибки.
-
-#### Scenario: Цепочка сохраняется
-
-- **WHEN** auth возвращает `NotFound` с текстом причины, и cases сервиса заворачивает ошибку адаптера с сохранением цепочки
-- **THEN** `errors.Is` находит `ErrNotFound` сервиса через обёртку cases, а текст ошибки содержит текст причины

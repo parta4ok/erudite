@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/nats-io/nats.go"
+	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/connopt"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
@@ -19,12 +20,12 @@ type Publisher struct {
 	nc   *nats.Conn
 }
 
-func NewPublisher(natsUrl string) (*Publisher, error) {
+func NewPublisher(natsUrl string, opts ...nats.Option) (*Publisher, error) {
 	if natsUrl == "" {
 		return nil, errors.Wrap(ErrInvalidParam, "nats url is empty")
 	}
 
-	conn, err := nats.Connect(natsUrl)
+	conn, err := nats.Connect(natsUrl, connopt.WithBase(opts...)...)
 	if err != nil {
 		return nil, errors.Wrapf(ErrInternal, "connection err: %v", err)
 	}

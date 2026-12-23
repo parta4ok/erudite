@@ -461,10 +461,6 @@ func (s *Server) extractDataFromCompleteSession(session entities.Session) (
 		return completeSessionDTO, err
 	}
 
-	answersList := dto.UserAnswersListDTO{
-		AnswersList: make([]dto.UserAnswerDTO, 0, len(answers)),
-	}
-
 	questions, err := session.GetQuestions()
 	if err != nil {
 		return completeSessionDTO, err
@@ -475,13 +471,7 @@ func (s *Server) extractDataFromCompleteSession(session entities.Session) (
 		questionsMap[question.ID()] = question
 	}
 
-	for _, answer := range answers {
-		answersList.AnswersList = append(answersList.AnswersList, dto.UserAnswerDTO{
-			QuestionID:      answer.GetQuestionID(),
-			QuestionSubject: questionsMap[answer.GetQuestionID()].Subject(),
-			Answers:         answer.GetSelections(),
-		})
-	}
+	answersList := s.buildAnswersList(answers, questionsMap)
 
 	isExpired, err := session.IsExpired()
 	if err != nil {
@@ -505,4 +495,29 @@ func (s *Server) extractDataFromCompleteSession(session entities.Session) (
 	completeSessionDTO.SessionResult = resultDTO
 
 	return completeSessionDTO, nil
+}
+
+func (s *Server) buildAnswersList(answers []*entities.UserAnswer,
+	questionsMap map[string]entities.Question) dto.UserAnswersListDTO {
+	answersList := dto.UserAnswersListDTO{
+		AnswersList: make([]dto.UserAnswerDTO, 0, len(answers)),
+	}
+
+	for _, answer := range answers {
+		// Ответ с id вне загруженных вопросов может быть сохранён: SetUserAnswer не валидирует id.
+		question, ok := questionsMap[answer.GetQuestionID()]
+		if !ok {
+			slog.Warn("completed session answer references a question missing "+
+				"from the session, skipping", "question_id", answer.GetQuestionID())
+			continue
+		}
+
+		answersList.AnswersList = append(answersList.AnswersList, dto.UserAnswerDTO{
+			QuestionID:      answer.GetQuestionID(),
+			QuestionSubject: question.Subject(),
+			Answers:         answer.GetSelections(),
+		})
+	}
+
+	return answersList
 }

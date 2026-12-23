@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/connopt"
 	toolkitport "github.com/parta4ok/kvs/toolkit/pkg/port"
 	"github.com/pkg/errors"
 )
@@ -21,6 +22,7 @@ var (
 const (
 	defaultFetchBatch   = 10
 	defaultFetchTimeout = time.Second
+	fetchRetryPause     = time.Second
 )
 
 type Handler func(msg *nats.Msg)
@@ -98,7 +100,7 @@ func NewPort(cfg Config, opts ...Option) (*Port, error) {
 }
 
 func (p *Port) Start(ctx context.Context) error {
-	nc, err := nats.Connect(p.cfg.Conn, p.connOpts...)
+	nc, err := nats.Connect(p.cfg.Conn, connopt.WithBase(p.connOpts...)...)
 	if err != nil {
 		return errors.Wrapf(err, "nats connect failure")
 	}
@@ -134,12 +136,30 @@ func (p *Port) Start(ctx context.Context) error {
 				return nil //nolint:nilerr //ok - ctx already cancelled, this is a graceful stop
 			}
 			slog.Error("nats fetch failure", "type", p.portType, "error", err.Error())
+			// Без соединения Fetch падает мгновенно — пауза, чтобы цикл не
+			// крутился и не заливал лог; после переподключения выборка продолжается.
+			if !sleepCtx(ctx, fetchRetryPause) {
+				return nil //nolint:nilerr //ok - ctx cancelled while waiting, graceful stop
+			}
 			continue
 		}
 
 		for _, msg := range msgs {
 			p.handler(msg)
 		}
+	}
+}
+
+// sleepCtx ждёт d, но при отмене ctx выходит сразу; false — контекст отменён.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 

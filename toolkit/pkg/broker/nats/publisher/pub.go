@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/nats-io/nats.go"
+	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/connopt"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
@@ -24,7 +25,7 @@ func NewPublisher(natsUrl string, opts ...nats.Option) (*Publisher, error) {
 		return nil, errors.Wrap(ErrInvalidParam, "nats url is empty")
 	}
 
-	conn, err := nats.Connect(natsUrl, opts...)
+	conn, err := nats.Connect(natsUrl, connopt.WithBase(opts...)...)
 	if err != nil {
 		return nil, errors.Wrapf(ErrInternal, "connection err: %v", err)
 	}

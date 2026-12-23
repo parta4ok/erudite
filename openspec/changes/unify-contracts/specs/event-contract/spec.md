@@ -1,3 +1,9 @@
+# Spec Delta
+
+## Purpose
+
+Определяет единый версионированный контракт событий, которыми сервисы обмениваются через NATS: конверт, полезные нагрузки событий завершения сессии, готовности отчёта и динамической регистрации, субъекты и поведение потребителей при нечитаемом событии.
+
 ## ADDED Requirements
 
 ### Requirement: Единый версионированный контракт
@@ -9,6 +15,16 @@
 - **WHEN** consumer получает сообщение с `version`, отличной от `"1"`
 - **THEN** сообщение подтверждается и логируется как неподдерживаемая версия, без паники и повторной доставки
 
+#### Scenario: Строка outbox без версии
+
+- **WHEN** consumer получает событие завершения сессии, записанное в outbox до появления контракта (без поля `version`)
+- **THEN** сообщение подтверждается с предупреждением, отчёт не формируется, повторной доставки нет
+
+#### Scenario: Битое событие
+
+- **WHEN** consumer получает сообщение, которое не разбирается как конверт, или событие, чей `event_type` не соответствует ожидаемому
+- **THEN** сообщение подтверждается, ошибка записывается в журнал, повторной доставки нет
+
 #### Scenario: Дубликаты отсутствуют
 
 - **WHEN** выполняется поиск структур событий вне `toolkit/pkg/events/v1`
@@ -16,7 +32,7 @@
 
 ### Requirement: Событие завершения сессии
 
-`SessionCompleted` (subject `sessions.result`) SHALL нести: `user_id`, `topics`, `questions` — список с `question_id`, `subject`, `variants`; `answers` — список с `question_id`, `selections`; `status` — одно из `passed | failed | expired`; `score` — число 0–100. Вопросы и ответы SHALL ключироваться `question_id`, а не текстом.
+`SessionCompleted` (subject `sessions.result`) SHALL нести `user_id`, `topics`, `questions` (список `{question_id, subject, variants}`), `answers` (список `{question_id, selections}`), `status` (`passed | failed | expired`) и `score` — долю верных ответов в процентах (0–100). Вопросы и ответы SHALL ключироваться `question_id`, а не текстом: `questions` содержит все вопросы сессии, `answers` — только отправленные пользователем, вплоть до пустого списка.
 
 #### Scenario: Одинаковые тексты вопросов
 
@@ -26,13 +42,65 @@
 #### Scenario: Просроченная сессия
 
 - **WHEN** сессия завершена после истечения времени
-- **THEN** `status = expired`, `score = 0`, `passed = false`
+- **THEN** событие несёт `status = expired`, `score = 0`; список `questions` содержит все вопросы сессии
+
+#### Scenario: Сессия без единого ответа
+
+- **WHEN** пользователь завершает сессию, не отправив ни одного ответа
+- **THEN** событие несёт пустой список `answers` и полный `questions`
+
+### Requirement: Порядок списков события
+
+Списки `questions` и `answers` события `SessionCompleted` SHALL быть упорядочены по возрастанию числового `question_id` `[З8-А]`.
+
+#### Scenario: Порядок вопросов
+
+- **WHEN** сессия содержит вопросы с `question_id` 37, 2 и 10
+- **THEN** элементы `questions` и `answers` идут в порядке 2, 10, 37 `[З8-А]`
+
+### Requirement: Отчёт по сессии строится по спискам события
+
+Reporting SHALL строить отчёт по сессии из списков `questions` и `answers` события в их порядке, находя ответ по `question_id`; при отсутствии ответа в отчёт ставится «Ответ не дан». `[З8]` Отчёты по истёкшей сессии и по сессии без единого ответа SHALL формироваться с публикацией события готовности отчёта.
+
+#### Scenario: Вопрос без ответа
+
+- **WHEN** сессия завершена без единого ответа
+- **THEN** отчёт формируется и публикуется событие готовности отчёта; у каждого вопроса стоит «Ответ не дан» `[З8]`
+
+#### Scenario: Отчёт по истёкшей сессии
+
+- **WHEN** завершается истёкшая сессия
+- **THEN** отчёт формируется со статусом «Время истекло» и публикуется событие готовности отчёта `[З8]`
 
 ### Requirement: Событие готовности отчёта
 
-`ReportReady` (subject `report.<kind>`) SHALL нести `kind` (`session_result | passed_topics`), `format` (`html`), `content` (UTF-8 текст), `recipient` с `id` и `contacts` (ключи — нормализованные имена каналов: `email`, `telegram`).
+`ReportReady` SHALL публиковаться на субъект `report.<kind>` и нести `kind` (`session_result | passed_topics`), `format` (`html`), `content` (UTF-8 строка — готовый отчёт) и `recipient` с `id` и `contacts`. Субъекты событий SHALL НЕ содержать персональных данных. `[З5-А]` `contacts` SHALL передаваться в том виде, в каком хранятся в auth.
 
 #### Scenario: Уведомление по контакту
 
 - **WHEN** `recipient.contacts` содержит `email`
-- **THEN** notificationhub доставляет `content` как вложение `text/html` с именем `<kind>.html`
+- **THEN** notificationhub доставляет `content` как вложение `<kind>.html`, байты которого равны `content` `[З5-А]`
+
+#### Scenario: Субъект отчёта по сессии
+
+- **WHEN** готов отчёт по результату сессии
+- **THEN** событие публикуется с субъектом `report.session_result` и `kind = session_result`, без персональных данных в субъекте
+
+#### Scenario: Тема письма
+
+- **WHEN** notificationhub отправляет отчёт по почте
+- **THEN** тема письма — значение `kind` события `[З5-А]`
+
+### Requirement: Событие динамической регистрации
+
+`DynamicRegistrationStarted` SHALL публиковаться на субъект `report.short_password` и нести `content` (UTF-8 строка — код регистрации) и `recipient` с `id` и `contacts`. Notificationhub SHALL обрабатывать событие как уведомление `report.short_password` в формате `text`, отправляя `content` получателю; поведение уведомления SHALL оставаться прежним.
+
+#### Scenario: Код регистрации доставляется
+
+- **WHEN** пользователь начинает динамическую регистрацию
+- **THEN** публикуется событие `DynamicRegistrationStarted` с субъектом `report.short_password`; `content` — код регистрации строкой, `recipient` — контакты пользователя
+
+#### Scenario: Текстовое уведомление
+
+- **WHEN** notificationhub получает `DynamicRegistrationStarted`
+- **THEN** получателю отправляется `content` события как уведомление `report.short_password` формата `text`

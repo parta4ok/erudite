@@ -1,13 +1,24 @@
+# Spec Delta
+
+## Purpose
+
+Определяет контракт gRPC сервиса auth для потребителей монорепозитория: форма запросов и ответов, сообщение об ошибках статус-кодами и единый перевод кодов в ошибки домена на стороне клиента toolkit.
+
 ## ADDED Requirements
 
 ### Requirement: Ошибки через статус-коды
 
-Все RPC `AuthService` (`Introspect`, `GetLinkedUsers`, `GetMentorGroups`, `GetUserByID`, `GetGroupTitleByID`) SHALL сообщать об ошибках через gRPC статус-коды и НЕ SHALL включать сообщения `Error` в полезную нагрузку: пустой или некорректный идентификатор → `InvalidArgument`; пользователь, группа или связка не найдены → `NotFound`; невалидный токен или удалённый пользователь при интроспекции → `Unauthenticated`; сбой хранилища → `Internal`.
+Все RPC `AuthService` (`Introspect`, `GetLinkedUsers`, `GetMentorGroups`, `GetUserByID`, `GetGroupTitleByID`) SHALL сообщать об ошибках статус-кодами и НЕ SHALL включать сообщение `Error` в полезную нагрузку: пустой или некорректный идентификатор → `InvalidArgument`; пользователь, студент, группа или связка не найдены → `NotFound`; невалидный токен или удалённый пользователь при интроспекции → `Unauthenticated`; сбой хранилища → `Internal`. Текст статус-кода SHALL описывать причину отказа.
 
 #### Scenario: Пользователь не найден
 
 - **WHEN** вызывается `GetUserByID` с несуществующим `user_id`
-- **THEN** возвращается статус `NotFound`, полезная нагрузка не содержит данных пользователя
+- **THEN** RPC возвращает ошибку со статусом `NotFound` и непустым текстом, а не ответ с сообщением `Error`
+
+#### Scenario: Студент не найден
+
+- **WHEN** вызывается `GetLinkedUsers` с несуществующим `student_id`
+- **THEN** RPC возвращает ошибку со статусом `NotFound`, а не ответ с сообщением `Error`
 
 #### Scenario: Пустой идентификатор
 
@@ -21,27 +32,47 @@
 
 ### Requirement: Именование полей
 
-Поля сообщений `auth.proto` SHALL следовать `snake_case`; идентификаторы в запросах именоваться `<сущность>_id` (`user_id`, `group_id`, `mentor_id`, `student_id`).
+Поля всех сообщений `auth.proto` — запросов и ответов — SHALL быть в `snake_case` (`recipient`, `student`, `user`, `group`); сообщения-запросы SHALL именоваться `<Rpc>Request` и нести одно поле-идентификатор: `GetLinkedUsersRequest.student_id`, `GetMentorGroupsRequest.mentor_id`, `GetUserByIDRequest.user_id`, `GetGroupTitleByIDRequest.group_id`. `[З2-А]` Имя студента в составе групп SHALL передаваться полем `username`; поле `name` SHALL отсутствовать.
 
 #### Scenario: Имена полей в сгенерированном коде
 
 - **WHEN** выполняется `task grpc:generate`
-- **THEN** сгенерированные Go-поля имеют вид `UserId`, `GroupId`, `MentorId`; поля `UserID`, `LinkedID`, `MentorID` отсутствуют
+- **THEN** Go-поля запросов имеют вид `UserId`, `GroupId`, `MentorId`, `StudentId`; поля `UserID`, `LinkedID`, `MentorID`, `GroupID` и `Error` отсутствуют
+
+#### Scenario: Имя студента в группе
+
+- **WHEN** `GetMentorGroups` возвращает группы со студентами `[З2-А]`
+- **THEN** каждый студент несёт имя пользователя в поле `username`; поля `name` нет
 
 ### Requirement: Опциональный ментор в связке
 
-`GetLinkedUsers` SHALL возвращать статус OK с пустым сообщением `mentor`, когда студент не принадлежит группе или у группы нет ментора; `student` при этом заполнен.
+`GetLinkedUsers` SHALL возвращать статус OK с незаполненным `recipient` (ментором студента), когда студент не принадлежит группе или у группы нет ментора; `student` при этом SHALL быть заполнен.
 
 #### Scenario: Студент без ментора
 
 - **WHEN** вызывается `GetLinkedUsers` для студента без группы
-- **THEN** статус OK, `student` заполнен, `mentor` отсутствует
+- **THEN** статус OK, `student` заполнен, `recipient` не заполнен
 
 ### Requirement: Клиенты мапят коды в ошибки домена
 
-Клиенты toolkit (`toolkit/pkg/auth/client`) SHALL преобразовывать статус-коды в sentinel-ошибки потребителей (`ErrNotFound`, `ErrInvalidParam`, `ErrUnauthorized`, `ErrInternal`) с сохранением цепочки через `pkg/errors`.
+Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды всех RPC в ошибки домена одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, `Unauthenticated` → `ErrUnauthorized`, любой иной код и транспортный сбой → `ErrInternal`, — сохраняя цепочку ошибок. Сервисы-потребители SHALL НЕ разбирать статус-коды самостоятельно. `[З4-А]` Ошибки клиента — те же значения, что sentinel-ошибки `entities` сервисов-потребителей: перевод не требуется.
 
 #### Scenario: NotFound из auth
 
 - **WHEN** auth возвращает `NotFound` на `GetUserByID`
-- **THEN** клиент возвращает ошибку, для которой `errors.Is(err, entities.ErrNotFound)` истинно
+- **THEN** клиент возвращает ошибку, для которой `errors.Is(err, entities.ErrNotFound)` истинно `[З4-А]`
+
+#### Scenario: Остальные коды
+
+- **WHEN** auth возвращает `InvalidArgument`, `Unauthenticated` или любой иной код (`Unavailable`, `DeadlineExceeded`)
+- **THEN** клиент возвращает соответственно `ErrInvalidParam`, `ErrUnauthorized`, `ErrInternal`
+
+#### Scenario: Транспортный сбой
+
+- **WHEN** соединение с auth закрыто до ответа
+- **THEN** клиент возвращает `ErrInternal`, без паники
+
+#### Scenario: Цепочка сохраняется
+
+- **WHEN** auth возвращает статус-код
+- **THEN** на ошибке клиента работают `status.Code(err)` и `errors.Is`

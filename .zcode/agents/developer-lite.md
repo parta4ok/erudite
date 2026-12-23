@@ -1,7 +1,7 @@
 ---
 name: developer-lite
 description: Разработчик (простые группы) — документация, переименования, tooling по готовым задачам tasks.md. Запускать для групп без логики.
-model: account:zai-individual-coding-plan/GLM-5.3-Flash
+model: account:zai-individual-coding-plan/GLM-5.3
 thoughtLevel: high
 tools: Read, Glob, Grep, Write, Edit, Bash
 ---

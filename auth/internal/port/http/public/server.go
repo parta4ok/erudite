@@ -119,11 +119,11 @@ func (s *Server) Routes() []httpport.Route {
 // @Accept       json
 // @Produce      json
 // @Param        request body dto.SigninRequestDTO true "User credentials"
-// @Success      201  {object}  dto.SigninResponseDTO "JWT created"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      401  {object}  dto.ErrorDTO "Unauthorized"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/signin [post]
+// @Success      200  {object}  dto.SigninResponseDTO "JWT created"
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401  {object}  httpx.ErrorResponse "Unauthorized"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /signin [post]
 //
 //nolint:funlen //ok
 func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
@@ -200,12 +200,12 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        request body dto.AddUserDTO true "User credentials and other data"
 // @Success      201  {object}  dto.AddUserResponseDTO "New user created"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      401  {object}  dto.ErrorDTO "Unauthorized"
-// @Failure		 403  {object}  dto.ErrorDTO "Forbidden"
-// @Failure		 409  {object}  dto.ErrorDTO "Conflict"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/add-user [put]
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401  {object}  httpx.ErrorResponse "Unauthorized"
+// @Failure      403  {object}  httpx.ErrorResponse "Forbidden"
+// @Failure      409  {object}  httpx.ErrorResponse "Conflict"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /add-user [put]
 //
 //nolint:funlen //ok
 func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
@@ -291,12 +291,12 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        user_id path string true "User ID to delete"
 // @Success      204 "User successfully deleted"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      404 {object} dto.ErrorDTO "User not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/delete-user/{user_id} [delete]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /delete-user/{user_id} [delete]
 //
 //nolint:funlen //ok
 func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
@@ -348,12 +348,12 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        user_id path string true "User ID to update"
 // @Param        request body dto.UpdateUserDTO true "User credentials and other data"
 // @Success      200 {object} dto.UpdateUserResponseDTO "User updated"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      404 {object} dto.ErrorDTO "User not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/update-user/{user_id} [patch]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /update-user/{user_id} [patch]
 //
 //nolint:funlen //ok
 func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
@@ -443,12 +443,12 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        request body dto.AddGroupRequestDTO true "Group data"
 // @Success      201 {object} dto.AddGroupResponseDTO "New group created"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      409 {object} dto.ErrorDTO "Conflict"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/add-group [put]
+// @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      409 {object} httpx.ErrorResponse "Conflict"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /add-group [put]
 //
 //nolint:funlen //ok
 func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
@@ -517,13 +517,11 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Param        user_id path string true "Mentor user ID"
 // @Success      200 {array} dto.GroupDTO "List of mentor groups with students"
-// @Failure      400 {object} dto.ErrorDTO "Invalid request parameters"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/{user_id}/mentor-groups [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /mentor-groups [get]
 //
 //nolint:funlen //ok
 func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
@@ -612,10 +610,10 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200 {array} dto.UserDTO "List of all users"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/users [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /users [get]
 //
 //nolint:funlen //ok
 func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
@@ -685,10 +683,10 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200 {array} dto.GroupDTO "List of all groups"
-// @Failure      401 {object} dto.ErrorDTO "Unauthorized"
-// @Failure      403 {object} dto.ErrorDTO "Forbidden"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/groups [get]
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
+// @Router       /groups [get]
 //
 //nolint:funlen,dupl //ok
 func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
@@ -767,10 +765,10 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 // @Produce      json
 // @Param        request body dto.DynamicRegistrationDTO true "User ID and delivery provider"
 // @Success      200 "Code sent successfully"
-// @Failure      400  {object}  dto.ErrorDTO "Invalid request parameters"
-// @Failure      409  {object}  dto.ErrorDTO "Conflict"
-// @Failure      500  {object}  dto.ErrorDTO "Internal server error"
-// @Router       /auth/v1/dynamic-registration [post]
+// @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
+// @Failure      409  {object}  httpx.ErrorResponse "Conflict"
+// @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
+// @Router       /dynamic-registration [post]
 //
 //nolint:funlen //ok
 func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request) {

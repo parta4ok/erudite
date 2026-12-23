@@ -45,7 +45,7 @@ type Topic struct {
 }
 
 type StudentsIDs struct {
-	Students []string `json:"students_ids"`
+	Students []string `json:"student_ids"`
 }
 
 func (client *Client) GetPassedStudentsTopics(ctx context.Context, students []string) (

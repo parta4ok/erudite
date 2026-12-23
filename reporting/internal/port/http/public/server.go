@@ -1,15 +1,13 @@
 package public
 
 import (
-	"encoding/json"
 	"log/slog"
 	"net/http"
 
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
-	"github.com/parta4ok/kvs/reporting/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
-	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -24,6 +22,12 @@ const (
 
 type Server struct {
 	service port.Service
+}
+
+// statusMap — достижимые из HTTP строки таблицы reporting «sentinel-ошибка → код».
+var statusMap = httpx.StatusMap{
+	{Err: entities.ErrForbidden, Status: http.StatusForbidden},
+	{Err: entities.ErrServiceUnavailable, Status: http.StatusServiceUnavailable},
 }
 
 type ServerOption func(*Server)
@@ -73,61 +77,33 @@ func (s *Server) Routes() []httpport.Route {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Success      200  {string}  string  "Successfully report generated"
-// @Failure      400  {object}  dto.ErrorDTO   "Invalid request parameters"
-// @Failure      404  {object}  dto.ErrorDTO   "No topics found"
-// @Failure      500  {object}  dto.ErrorDTO   "Internal server error"
+// @Success      202  "Report request accepted, empty body"
+// @Failure      401  {object}  httpx.ErrorResponse   "Unauthorized"
+// @Failure      403  {object}  httpx.ErrorResponse   "Forbidden"
+// @Failure      500  {object}  httpx.ErrorResponse   "Internal server error"
+// @Failure      503  {object}  httpx.ErrorResponse   "Service unavailable"
 // @Router       /passed-topics [get]
 func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 	ctx, span, cancel := tracer.Start(req.Context(), "GetPassedTopicsHandlerSpan")
 	defer cancel()
 
 	slog.Info("GetPassedTopics started")
-	resp.Header().Set("Content-Type", "application/json")
 
 	mentorID, ok := accessor.Subject(req.Context())
 	if !ok || mentorID == "" {
 		err := errors.Wrap(entities.ErrForbidden, "subject missing in token")
 		slog.Error("subject missing in token", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
 	if err := s.service.GetPassedTopicsByGroups(ctx, mentorID); err != nil {
 		slog.Error("GetPassedTopicsByGroups failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	resp.WriteHeader(http.StatusOK)
-}
-
-func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	errDTO := dto.ErrorDTO{
-		StatusCode: statusCode,
-		ErrMsg:     err.Error(),
-	}
-
-	switch {
-	case errors.Is(err, entities.ErrInvalidParam):
-		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, entities.ErrNotFound):
-		errDTO.StatusCode = http.StatusNotFound
-	case errors.Is(err, middleware.ErrUnauthorized):
-		errDTO.StatusCode = http.StatusUnauthorized
-	}
-
-	errDtoData, err := json.Marshal(&errDTO)
-	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
-		slog.Error("marshal failure", "error", err.Error())
-		http.Error(resp, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	resp.WriteHeader(errDTO.StatusCode)
-	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
+	resp.WriteHeader(http.StatusAccepted)
 }

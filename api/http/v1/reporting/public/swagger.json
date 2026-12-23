@@ -37,28 +37,31 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "Successfully report generated",
+                    "202": {
+                        "description": "Report request accepted, empty body"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
-                    "400": {
-                        "description": "Invalid request parameters",
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
-                        }
-                    },
-                    "404": {
-                        "description": "No topics found",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
@@ -66,15 +69,13 @@
         }
     },
     "definitions": {
-        "dto.ErrorDTO": {
+        "httpx.ErrorResponse": {
             "type": "object",
             "properties": {
-                "error_message": {
-                    "description": "error message\nrequired: false\nexample: topic not set: not found",
+                "err_msg": {
                     "type": "string"
                 },
                 "status_code": {
-                    "description": "HTTP status code\nrequired: true\nexample: 404",
                     "type": "integer"
                 }
             }

@@ -42,7 +42,7 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 #### Scenario: Вход без токена
 
 - **WHEN** запрос к `POST /auth/v1/signin` приходит без заголовка Authorization с корректными учётными данными
-- **THEN** система возвращает 201 и JWT
+- **THEN** система возвращает 200 и JWT
 
 #### Scenario: Публичный путь не требует токена
 
@@ -51,7 +51,7 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 ### Requirement: Авторизация по правам на маршрутах
 
-Защищённые эндпоинты SHALL требовать права, объявленные в `Routes()` через `Route.Rights`. Эндпоинты управления пользователями и группами (`add-user`, `delete-user`, `update-user`, `add-group`, `users`, `groups`) SHALL требовать право `admin`; `/{user_id}/mentor-groups` SHALL требовать право `mentor`. При недостатке прав система SHALL возвращать 403.
+Защищённые эндпоинты SHALL требовать права, объявленные в `Routes()` через `Route.Rights`. Эндпоинты управления пользователями и группами (`add-user`, `delete-user`, `update-user`, `add-group`, `users`, `groups`) SHALL требовать право `admin`; `GET /auth/v1/mentor-groups` SHALL требовать право `mentor` и определять ментора субъектом токена. При недостатке прав система SHALL возвращать 403.
 
 #### Scenario: Студент вызывает админ-эндпоинт
 
@@ -60,8 +60,13 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 #### Scenario: Ментор запрашивает свои группы
 
-- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/{user_id}/mentor-groups`, где `user_id` совпадает с субъектом токена
-- **THEN** система выполняет обработчик и возвращает 200 с массивом групп
+- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/mentor-groups`
+- **THEN** система возвращает 200 с массивом групп ментора — субъекта токена
+
+#### Scenario: Группы ментора без claims
+
+- **WHEN** запрос к `GET /auth/v1/mentor-groups` достигает обработчика без claims пользователя в контексте
+- **THEN** система возвращает 403 и не запрашивает группы
 
 ### Requirement: Ошибки инфраструктуры
 
@@ -74,21 +79,22 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 ### Requirement: Единообразное тело ошибки
 
-Все ответы об ошибках (4xx/5xx) публичных HTTP-API SHALL нести тело в формате JSON `{"status_code": <int>, "err_msg": "<string>"}` с заголовком `Content-Type: application/json` — как от обработчиков, так и от middleware аутентификации и проверки прав.
+Все ответы об ошибках (4xx/5xx) публичных HTTP-API всех сервисов SHALL нести тело `{"status_code": <int>, "err_msg": "<string>"}` с заголовком `Content-Type: application/json` — от обработчиков, middleware аутентификации и проверки прав. Тело ошибки SHALL формироваться единой функцией toolkit; сервисы SHALL НЕ определять собственные DTO ошибок. Ключ `err_msg` SHALL присутствовать в каждом ответе об ошибке, в том числе с пустым значением.
 
 #### Scenario: Ошибка аутентификации с JSON-телом
 
 - **WHEN** запрос на защищённый эндпоинт приходит без токена
 - **THEN** система возвращает 401 с телом `{"status_code": 401, "err_msg": "..."}` и `Content-Type: application/json`
 
-### Requirement: Владелец запроса групп ментора
+#### Scenario: Ошибка валидации в обработчике
 
-`GET /auth/v1/{user_id}/mentor-groups` SHALL возвращать группы только владельцу: субъект токена SHALL совпадать с `user_id` пути, иначе 403 без раскрытия данных.
+- **WHEN** обработчик отклоняет запрос с `ErrInvalidParam`
+- **THEN** тело ответа содержит ключ `err_msg`, а не `error_message`
 
-#### Scenario: Ментор запрашивает группы другого ментора
+#### Scenario: Пустой текст ошибки
 
-- **WHEN** аутентифицированный пользователь с правом `mentor` вызывает `GET /auth/v1/{user_id}/mentor-groups`, где `user_id` принадлежит другому ментору
-- **THEN** система возвращает 403 и не раскрывает группы и студентов
+- **WHEN** тело ошибки формируется единой функцией toolkit с пустым текстом
+- **THEN** в теле ответа ключ `err_msg` присутствует с пустым значением
 
 ### Requirement: Пустой список групп не является ошибкой
 
@@ -96,5 +102,100 @@ TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purp
 
 #### Scenario: Ментор без групп
 
-- **WHEN** ментор без созданных групп запрашивает `GET /auth/v1/{user_id}/mentor-groups` для себя
+- **WHEN** ментор без созданных групп запрашивает `GET /auth/v1/mentor-groups`
 - **THEN** система возвращает 200 и пустой массив `[]`
+
+### Requirement: Единая таблица кодов ответов
+
+Код ответа SHALL определяться по ошибке домена через `errors.Is` таблицей «ошибка → код» сервиса в слое портов; ошибка SHALL иметь один код в каждой таблице, где она объявлена: `ErrInvalidParam` — 400; `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. `err_msg` SHALL быть открытым текстом кода ответа без текста обёрток; ошибка вне таблицы — 500, `internal error`.
+
+#### Scenario: Код по строке таблицы
+
+- **WHEN** обработчик любого сервиса возвращает завёрнутую ошибку домена, перечисленную в таблице этого сервиса
+- **THEN** ответ имеет код этой строки, а `err_msg` — открытый текст этого кода без текста обёрток
+
+#### Scenario: Ошибка вне таблицы
+
+- **WHEN** обработчик любого сервиса возвращает ошибку, которой нет в таблице (сбой хранилища, иная внутренняя ошибка)
+- **THEN** система возвращает 500 с телом `{"status_code": 500, "err_msg": "internal error"}` без текста внутренней ошибки
+
+### Requirement: Отказ signin
+
+При неверных учётных данных — неизвестном пользователе или неверном пароле — `POST /auth/v1/signin` SHALL отвечать одним и тем же кодом и одинаковым телом: ответ SHALL НЕ раскрывать, существует ли пользователь. Код отказа — 401. Сбой хранилища при входе SHALL отвечать 500.
+
+#### Scenario: Неизвестный пользователь
+
+- **WHEN** клиент отправляет `POST /auth/v1/signin` с несуществующим `username`
+- **THEN** система возвращает 401 с телом `{"status_code": 401, "err_msg": "..."}`
+
+#### Scenario: Неверный пароль
+
+- **WHEN** клиент отправляет `POST /auth/v1/signin` с существующим `username` и неверным `password`
+- **THEN** система возвращает 401 с тем же телом, что при неизвестном пользователе
+
+#### Scenario: Сбой хранилища при входе
+
+- **WHEN** хранилище недоступно при обработке `POST /auth/v1/signin`
+- **THEN** система возвращает 500
+
+### Requirement: Ответы роутера
+
+На неизвестный путь и на неверный метод публичные HTTP-порты всех сервисов SHALL отвечать 404 и 405 с телом единого envelope и `Content-Type: application/json`: `{"status_code": 404, "err_msg": "not found"}` и `{"status_code": 405, "err_msg": "method not allowed"}`.
+
+#### Scenario: Неизвестный путь
+
+- **WHEN** клиент с валидным токеном вызывает снятый путь `GET /auth/v1/{user_id}/mentor-groups`
+- **THEN** система возвращает 404 с телом `{"status_code": 404, "err_msg": "not found"}`
+
+#### Scenario: Неверный метод
+
+- **WHEN** клиент вызывает существующий путь `POST /auth/v1/signin` методом `PATCH`
+- **THEN** система возвращает 405 с телом `{"status_code": 405, "err_msg": "method not allowed"}`
+
+### Requirement: Именование полей пользователей
+
+В JSON публичного API auth имя пользователя SHALL сериализоваться как `username` во всех DTO (`add-user`, `update-user`, `users`, `signin`); поля `login` и `name` для имени пользователя SHALL отсутствовать. В ответах `groups` и `mentor-groups` каждый элемент `students` SHALL нести `username`; идентификатор ментора SHALL именоваться `mentor_id` в запросе `add-group` и ответе `groups` вместо `linked_id`.
+
+#### Scenario: Вход и создание пользователя используют одно имя поля
+
+- **WHEN** клиент отправляет `POST /auth/v1/signin` с полем `username` и `PUT /auth/v1/add-user` с полем `username`
+- **THEN** оба запроса принимаются
+
+#### Scenario: Обновление имени пользователя
+
+- **WHEN** клиент отправляет `PATCH /auth/v1/update-user/{user_id}` с полем `username`
+- **THEN** система возвращает 200 и сохраняет новое имя пользователя
+
+#### Scenario: Список пользователей
+
+- **WHEN** клиент запрашивает `GET /auth/v1/users`
+- **THEN** каждый элемент содержит `username` и не содержит `name`
+
+#### Scenario: Имя студента в группах
+
+- **WHEN** клиент запрашивает `GET /auth/v1/groups` или `GET /auth/v1/mentor-groups`
+- **THEN** каждый элемент `students` содержит `username` и не содержит `name`
+
+#### Scenario: Идентификатор ментора
+
+- **WHEN** клиент отправляет `PUT /auth/v1/add-group` с полем `mentor_id` и запрашивает `GET /auth/v1/groups`
+- **THEN** группа создаётся; ответ `groups` содержит `mentor_id` и не содержит `linked_id`
+
+### Requirement: Старые поля в запросе
+
+Неизвестные поля JSON-тела запроса SHALL игнорироваться: поля `login` и `name` больше не читаются, обязательность остальных полей не снижается.
+
+#### Scenario: Запрос только со старым полем на входе
+
+- **WHEN** клиент отправляет `POST /auth/v1/signin` с единственным полем `login` вместо `username`
+- **THEN** система возвращает 400: обязательное поле `username` не заполнено
+
+#### Scenario: Запрос только со старым полем при создании пользователя
+
+- **WHEN** клиент отправляет `PUT /auth/v1/add-user` с полем `name` вместо `username`
+- **THEN** система возвращает 400: обязательное поле `username` не заполнено
+
+#### Scenario: Запрос только со старым полем при обновлении
+
+- **WHEN** клиент отправляет `PATCH /auth/v1/update-user/{user_id}` с единственным полем `name`
+- **THEN** система возвращает 200, не изменив данные пользователя

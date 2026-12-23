@@ -31,7 +31,7 @@ func WithBase(opts ...nats.Option) []nats.Option {
 			slog.Info("nats connection closed by client")
 		}),
 		nats.ReconnectHandler(func(nc *nats.Conn) {
-			slog.Info("nats connection restored", slog.String("url", nc.ConnectedUrl()))
+			slog.Info("nats connection restored", slog.String("url", nc.ConnectedUrlRedacted()))
 		}),
 		nats.ClosedHandler(func(nc *nats.Conn) {
 			if err := nc.LastError(); err != nil {

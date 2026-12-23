@@ -16,13 +16,13 @@
 go install github.com/go-task/task/v3/cmd/task@latest
 
 # Установка линтера
-go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
 # Установка Swagger генератора
 go install github.com/swaggo/swag/cmd/swag@latest
 
 # Установка gomock для генерации моков
-go install github.com/golang/mock/mockgen@latest
+go install go.uber.org/mock/mockgen@v0.6.0
 
 # Установка migrate для работы с миграциями
 go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest

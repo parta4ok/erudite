@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
 	"github.com/parta4ok/kvs/reporting/internal/cases"
 	"github.com/parta4ok/kvs/reporting/internal/cases/testdata"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	entitiesTestdata "github.com/parta4ok/kvs/reporting/internal/entities/testdata"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 const (
@@ -100,7 +100,7 @@ func newDeliveryTestService(t *testing.T) (
 			Student: &entities.User{ID: nextStudentID, Name: "next@kvs.ru", Fullname: "Next Student", GroupID: "group-id"},
 		}, nil)
 	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").Return("Group 1", nil)
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
 
 	delivered := make(chan struct{}, 1)
 	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(

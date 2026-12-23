@@ -5,6 +5,9 @@ notificationhub:
             sender: notifier-nv@mail.ru
             smtp: smtp.mail.ru
             port: 587
+    health:
+        port: :8060
+        timeout: 5s
     logging:
         service_name: notificationhub
         service_version: 2.0.0
@@ -12,12 +15,9 @@ notificationhub:
         level: info
         format: json
         add_source: true
-auth_service:
-    address: "auth_app:8091"
 nats:
     url: nats://nats:4222
     subject: report.>
-    event_timeout: 5s
 tracing:
     jaeger: jaeger:4318
     switch_on: true

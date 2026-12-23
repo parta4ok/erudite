@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
+	casetestdata "github.com/parta4ok/kvs/auth/internal/cases/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	entitiestestdata "github.com/parta4ok/kvs/auth/internal/entities/testdata"
 	private "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
-	porttestdata "github.com/parta4ok/kvs/auth/internal/port/testdata"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestAuthService_GetLinkedUsers(t *testing.T) {
@@ -74,7 +74,7 @@ func TestAuthService_GetLinkedUsers(t *testing.T) {
 			ctrl := gomock.NewController(it)
 			it.Cleanup(ctrl.Finish)
 
-			factory := porttestdata.NewMockCommandFactory(ctrl)
+			factory := casetestdata.NewMockCommandFactory(ctrl)
 			command := entitiestestdata.NewMockCommand(ctrl)
 
 			command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
@@ -105,7 +105,7 @@ func TestAuthService_GetMentorGroups_NoGroups(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 
-	factory := porttestdata.NewMockCommandFactory(ctrl)
+	factory := casetestdata.NewMockCommandFactory(ctrl)
 	command := entitiestestdata.NewMockCommand(ctrl)
 
 	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{

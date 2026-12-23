@@ -92,14 +92,14 @@ func (srv *SessionServiceBase) CreateSession(ctx context.Context, userID string,
 		return "", nil, errors.Wrap(err, "NewSession")
 	}
 
-	forbidded, err := session.IsDailySessionLimitReached(ctx, userID, topics, dailyLimit)
+	forbidden, err := session.IsDailySessionLimitReached(ctx, userID, topics, dailyLimit)
 	if err != nil {
 		slog.Error("IsDailySessionLimitReached", "error", err.Error())
 		span.SetError(err)
 		return "", nil, errors.Wrap(err, "IsDailySessionLimitReached")
 	}
 
-	if forbidded {
+	if forbidden {
 		err := errors.Wrap(entities.ErrForbidden, "creating new session for this user")
 		span.SetError(err)
 		return "", nil, err

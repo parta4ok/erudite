@@ -13,11 +13,6 @@ import (
 	"github.com/pkg/errors"
 )
 
-var (
-	ErrReportingServiceStopped = errors.New(
-		"service has stopped and the operation cannot be completed")
-)
-
 type ReportingService struct {
 	broker         MessageBroker
 	representer    entities.Representer
@@ -147,7 +142,7 @@ func (service *ReportingService) Stop() error {
 	})
 
 	if !stopped {
-		return errors.Wrap(ErrReportingServiceStopped, "service already stopped")
+		return errors.Wrap(entities.ErrReportingServiceStopped, "service already stopped")
 	}
 
 	return nil
@@ -207,7 +202,7 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 	select {
 	case service.tasks <- fn:
 	case <-service.stopChan:
-		err := ErrReportingServiceStopped
+		err := entities.ErrReportingServiceStopped
 		span.SetError(err)
 		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
 		return errors.Wrap(err, "GetPassedTopicsByGroups")
@@ -243,7 +238,7 @@ func (service *ReportingService) DeliverySessionResult(
 			return errors.Wrap(err, "get linked users with auth client failure")
 		}
 
-		groupTitile, err := service.authClient.GetGroupTitleByID(ctx, linkedUsers.Student.GroupID)
+		groupTitle, err := service.authClient.GetGroupTitleByID(ctx, linkedUsers.Student.GroupID)
 		if err != nil {
 			slog.Error("get group title by group id", "error", err.Error())
 			return errors.Wrap(err, "get group title by group id")
@@ -256,7 +251,7 @@ func (service *ReportingService) DeliverySessionResult(
 		sessionResultReport, err := entities.NewSessionResult(
 			linkedUsers.Student.ID,
 			linkedUsers.Student.Fullname,
-			groupTitile,
+			groupTitle,
 			session.Topics,
 			session.Questions,
 			session.UserAnswer,
@@ -282,7 +277,7 @@ func (service *ReportingService) DeliverySessionResult(
 	select {
 	case service.tasks <- fn:
 	case <-service.stopChan:
-		err := ErrReportingServiceStopped
+		err := entities.ErrReportingServiceStopped
 		span.SetError(err)
 		slog.Error("DeliverySessionResult", "error", err.Error())
 		return errors.Wrap(err, "DeliverySessionResult")
@@ -297,7 +292,7 @@ func (service *ReportingService) eventProcessing(
 	recipient *entities.User) error {
 	report.SetMessageType()
 
-	message, err := service.representer.CovertToFormat(service.format, report)
+	message, err := service.representer.ConvertToFormat(service.format, report)
 	if err != nil {
 		slog.Error(fmt.Sprintf("convert to format %s was failed", service.format), "error", err.Error())
 		return errors.Wrapf(err, "convert to format %s was failed", service.format)

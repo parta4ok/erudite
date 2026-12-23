@@ -21,6 +21,7 @@ import (
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/cron"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/health"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 
 	"github.com/pkg/errors"
@@ -43,14 +44,15 @@ func NewApp(cfgPath string) *App {
 }
 
 func (app *App) Start() {
-	storageImpl, sessionStorage, eventStorage := app.initStorage()
+	storageImpl := app.initStorage()
 	generator := app.initGenerator()
 	authClient := app.initAuthServiceClient()
 
-	service := app.initSessionServiceBase(storageImpl, sessionStorage, generator)
-	broker := app.initBroker()
+	service := app.initSessionServiceBase(storageImpl, storageImpl, generator)
+	pub := app.initNatsPub()
+	broker := app.initBroker(pub)
 
-	scheduler := app.initScheduler(eventStorage, broker)
+	scheduler := app.initScheduler(storageImpl, broker)
 
 	publicPort := app.initPublicPort(service, authClient)
 	privatePort := app.initPrivatePort(service)
@@ -61,6 +63,7 @@ func (app *App) Start() {
 		WithPort(publicPort).
 		WithPort(privatePort).
 		WithPort(scheduler).
+		WithPort(app.initHealthPort(storageImpl, pub)).
 		Build()
 
 	if err := baseApp.RunAndAwait(context.Background()); err != nil {
@@ -68,12 +71,31 @@ func (app *App) Start() {
 	}
 }
 
-func (app *App) initBroker() cases.MessageBroker {
+func (app *App) initHealthPort(
+	storageImpl *postgres.Storage,
+	pub *publisher.Publisher,
+) *health.Port {
+	slog.Info("init health port started")
+
+	healthPort, err := health.New(
+		health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()},
+		health.Check{Name: "postgres", Check: storageImpl.Ready},
+		health.Check{Name: "nats", Check: pub.Ready},
+		health.Check{Name: "auth", Check: health.NewLiveProbe(app.cfg.GetAuthHealthAddress())},
+	)
+	if err != nil {
+		err := errors.Wrap(err, "new health port init failure")
+		app.panic(err)
+	}
+
+	return healthPort
+}
+
+func (app *App) initBroker(pub *publisher.Publisher) cases.MessageBroker {
 	slog.Info("init broker started")
 
 	subject := app.cfg.GetNatsSubject()
 
-	pub := app.initNatsPub()
 	brokerAdapter, err := natsbroker.NewPublisher(pub, subject)
 	if err != nil {
 		app.panic(err)
@@ -82,12 +104,10 @@ func (app *App) initBroker() cases.MessageBroker {
 	return brokerAdapter
 }
 
-func (app *App) initStorage() (cases.Storage, entities.SessionStorage, storage.EventStorage) {
+func (app *App) initStorage() *postgres.Storage {
 	slog.Info("init storage started")
 
-	var baseStorage cases.Storage
-	var sessionStorage entities.SessionStorage
-	var eventStorage storage.EventStorage
+	var storageImpl *postgres.Storage
 
 	storageType := app.cfg.GetServiceStorageType()
 	connStr := app.cfg.GetStorageConnStr(storageType)
@@ -97,15 +117,13 @@ func (app *App) initStorage() (cases.Storage, entities.SessionStorage, storage.E
 		if err != nil {
 			app.panic(err)
 		}
-		baseStorage = s
-		sessionStorage = s
-		eventStorage = s
+		storageImpl = s
 	default:
 		err := errors.Wrap(entities.ErrInvalidParam, "invalid storage type")
 		app.panic(err)
 	}
 
-	return baseStorage, sessionStorage, eventStorage
+	return storageImpl
 }
 
 func (app *App) initGenerator() entities.IDGenerator {

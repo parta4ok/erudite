@@ -132,6 +132,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed; documentation affected by the change is updated in the same PR. Never claim done without running the checks.
 - If a requirement admits interpretations that affect behavior or contract: ask, do not assume.
 - New dependencies (go.mod changes) require user approval with justification.
+- Base images are pinned to specific versions in `dockerfile` and `toolkit/nats/migrations/dockerfile`; `latest` is not used. Update them periodically like other dependencies — a single edit in both files; after an update `task services:build`, L1 and L2 must be green.
 - Changes outside the current epic (tooling, agent configuration, unrelated fixes) go through a separate bd task with its own PR. After it merges, actualize the epic working branch (merge or rebase) and continue the epic work.
 
 ## CI
@@ -142,10 +143,12 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - Layers: `entities` → `cases` → `ports` / `adapters`. Ports are request entry points (HTTP/gRPC). Wiring lives in `pkg/application`.
 - Cross-service generalizations go to `toolkit`; do not duplicate between services.
+- Health port (`toolkit/pkg/port/health`): `GET /health/live` and `GET /health/ready` on a separate listener (not the business port), wired in each service's `pkg/application`; `/health/ready` checks the service's dependencies; container healthchecks and `up --wait` in compose wait for readiness.
 - Import rules:
-    - `entities`: nothing beyond `github.com/pkg/errors`. Known debt: `uuid` in `auth/internal/entities/dynamic_registration.go` — to be removed in the global refactoring.
-    - `cases`: `entities` + `cases/common` + `toolkit/pkg/tracer` (allowed exception: tracing is cross-cutting).
+    - `entities`: stdlib, `github.com/pkg/errors`, and own `internal/entities` only.
+    - `cases`: as `entities`, plus own `internal/cases` and `toolkit/pkg/tracer` (allowed exception: tracing is cross-cutting).
     - `ports` / `adapters`: may import `toolkit`.
+    - Isolation: `port` must not import its `internal/adapter`; `adapter` must not import its `internal/port`.
 - Architecture import rules are enforced by golangci-lint `depguard`; violations fail CI.
 - Errors: sentinel errors in `entities/errors.go`, wrap with `pkg/errors` preserving the chain; no bare `fmt.Errorf` that breaks `errors.Is`.
 
@@ -156,7 +159,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Testing
 
-- `entities`, `cases`: 100% logic coverage (enforced by discipline for now; CI coverage gate is planned in the global refactoring).
+- Coverage is not gated and is currently below target; it is measured with `go test -cover ./...`. The gate and the measured state belong to the `harden-tests` change.
 - `ports`, `adapters`: happy path + main corner cases.
 - Infrastructure adapters: build tag `KVS_TEST_L1`; integration tests: `KVS_TEST_L2`.
 

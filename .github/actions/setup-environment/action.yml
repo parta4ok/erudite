@@ -20,7 +20,7 @@ runs:
               MAIL_PASSWORD: ${{ inputs.mail-password }}
               TG_BOT_TOKEN: ${{ inputs.tg-bot-token }}
           run: |
-              echo "MAIL_PASSWORD=$MAIL_PASSWORD" > .env
+              echo "EMAIL_PASSWORD=$MAIL_PASSWORD" > .env
               echo "TG_BOT_TOKEN=$TG_BOT_TOKEN" >> .env
 
         - name: Set up Go
@@ -31,9 +31,3 @@ runs:
         - name: Install Task
           shell: bash
           run: sh -c "$(curl -sSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
-
-        - name: Install migrate
-          shell: bash
-          run: |
-              curl -L https://github.com/golang-migrate/migrate/releases/download/v4.17.1/migrate.linux-amd64.tar.gz | tar xvz
-              sudo mv migrate /usr/local/bin/

@@ -7,8 +7,8 @@ import (
 	"os"
 
 	"github.com/parta4ok/kvs/auth/internal/adapter/config"
-	"github.com/parta4ok/kvs/auth/internal/adapter/generator/google"
-	"github.com/parta4ok/kvs/auth/internal/adapter/hasher/bcryption"
+	"github.com/parta4ok/kvs/auth/internal/adapter/generator/uuid"
+	"github.com/parta4ok/kvs/auth/internal/adapter/hasher/bcrypt"
 	"github.com/parta4ok/kvs/auth/internal/adapter/introspector"
 	jwtprovider "github.com/parta4ok/kvs/auth/internal/adapter/jwt_provider"
 	natsbroker "github.com/parta4ok/kvs/auth/internal/adapter/message_broker/nats"
@@ -16,13 +16,13 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	"github.com/parta4ok/kvs/auth/internal/port"
 	grpcprivate "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
 	"github.com/parta4ok/kvs/auth/internal/port/http/public"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
 	grpcport "github.com/parta4ok/kvs/toolkit/pkg/port/grpc"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/health"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 
 	"github.com/pkg/errors"
@@ -49,7 +49,8 @@ func (app *App) Start() {
 	provider := app.initJWTProvider()
 	hasher := app.initHasher()
 	generator := app.initGenerator()
-	messageBroker := app.initBroker()
+	pub := app.initNatsPub()
+	messageBroker := app.initBroker(pub)
 
 	commandFactory := app.initCommandFactory(storage, provider, hasher, generator, messageBroker)
 
@@ -61,6 +62,7 @@ func (app *App) Start() {
 		WithTracer().
 		WithPort(privatePort).
 		WithPort(publicPort).
+		WithPort(app.initHealthPort(storage, pub)).
 		Build()
 
 	if err := baseApp.RunAndAwait(context.Background()); err != nil {
@@ -68,10 +70,25 @@ func (app *App) Start() {
 	}
 }
 
-func (app *App) initBroker() common.MessageBroker {
+func (app *App) initHealthPort(storage *postgres.Storage, pub *publisher.Publisher) *health.Port {
+	slog.Info("init health port started")
+
+	healthPort, err := health.New(
+		health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()},
+		health.Check{Name: "postgres", Check: storage.Ready},
+		health.Check{Name: "nats", Check: pub.Ready},
+	)
+	if err != nil {
+		err := errors.Wrap(err, "new health port init failure")
+		app.panic(err)
+	}
+
+	return healthPort
+}
+
+func (app *App) initBroker(pub *publisher.Publisher) common.MessageBroker {
 	slog.Info("init broker started")
 
-	pub := app.initNatsPub()
 	broker, err := natsbroker.NewPublisher(pub)
 	if err != nil {
 		app.panic(err)
@@ -80,10 +97,10 @@ func (app *App) initBroker() common.MessageBroker {
 	return broker
 }
 
-func (app *App) initStorage() common.Storage {
+func (app *App) initStorage() *postgres.Storage {
 	slog.Info("init storage started")
 
-	var storage common.Storage
+	var storage *postgres.Storage
 
 	storageType := app.cfg.GetServiceStorageType()
 	connStr := app.cfg.GetStorageConnStr(storageType)
@@ -105,7 +122,7 @@ func (app *App) initStorage() common.Storage {
 func (app *App) initHasher() common.Hasher {
 	slog.Info("init hasher started")
 
-	h, err := bcryption.NewHasher()
+	h, err := bcrypt.NewHasher()
 	if err != nil {
 		err := errors.Wrap(err, "hasher init failure")
 		app.panic(err)
@@ -117,7 +134,7 @@ func (app *App) initHasher() common.Hasher {
 func (app *App) initGenerator() common.IDGenerator {
 	slog.Info("init generator started")
 
-	g, err := google.NewGenerator()
+	g, err := uuid.NewGenerator()
 	if err != nil {
 		err := errors.Wrap(err, "generator init failure")
 		app.panic(err)
@@ -128,7 +145,7 @@ func (app *App) initGenerator() common.IDGenerator {
 
 func (app *App) initCommandFactory(storage common.Storage,
 	provider common.JWTProvider, hasher common.Hasher,
-	generator common.IDGenerator, messageBroker common.MessageBroker) port.CommandFactory {
+	generator common.IDGenerator, messageBroker common.MessageBroker) cases.CommandFactory {
 	slog.Info("initCommandFactory started")
 
 	factory, err := cases.NewCommandFactory(
@@ -162,7 +179,7 @@ func (app *App) initJWTProvider() common.JWTProvider {
 	return provider
 }
 
-func (app *App) initPublicHTTPPort(factory port.CommandFactory) *httpport.Port {
+func (app *App) initPublicHTTPPort(factory cases.CommandFactory) *httpport.Port {
 	slog.Info("init public http port started")
 
 	addr := app.cfg.GetPublicPort()
@@ -197,7 +214,7 @@ func (app *App) initPublicHTTPPort(factory port.CommandFactory) *httpport.Port {
 	return httpPort
 }
 
-func (app *App) initPrivateGRPCPort(factory port.CommandFactory) *grpcport.Port {
+func (app *App) initPrivateGRPCPort(factory cases.CommandFactory) *grpcport.Port {
 	slog.Info("init private grpc port started")
 
 	grpcAddr := ":" + app.cfg.GetPrivatePort()

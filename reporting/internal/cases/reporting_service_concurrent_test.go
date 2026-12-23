@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/parta4ok/kvs/reporting/internal/cases"
 	"github.com/parta4ok/kvs/reporting/internal/cases/testdata"
@@ -451,7 +451,7 @@ func setupConcurrencyMocks(
 	questionClient := testdata.NewMockQuestionClient(ctrl)
 	representer := entitiesTestdata.NewMockRepresenter(ctrl)
 
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
 
 	students := []entities.Student{
 		{
@@ -496,7 +496,7 @@ func setupRaceConditionMocks(
 	questionClient := testdata.NewMockQuestionClient(ctrl)
 	representer := entitiesTestdata.NewMockRepresenter(ctrl)
 
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
 
 	students := []entities.Student{
 		{
@@ -548,7 +548,7 @@ func setupGracefulShutdownMocks(
 	questionClient := testdata.NewMockQuestionClient(ctrl)
 	representer := entitiesTestdata.NewMockRepresenter(ctrl)
 
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
 
 	students := []entities.Student{
 		{
@@ -595,7 +595,7 @@ func setupErrorHandlingMocks(
 	questionClient := testdata.NewMockQuestionClient(ctrl)
 	representer := entitiesTestdata.NewMockRepresenter(ctrl)
 
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("test report"), nil).AnyTimes()
 
 	switch errorStage {
 	case "auth":

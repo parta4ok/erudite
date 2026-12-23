@@ -76,12 +76,38 @@ func (cfg *Config) GetRepresenterFormat() string {
 	return cfg.viper.GetString("reporting.representer.format")
 }
 
+func (cfg *Config) GetHealthPort() string {
+	return cfg.viper.GetString("reporting.health.port")
+}
+
+func (cfg *Config) GetHealthTimeout() time.Duration {
+	timeoutStr := cfg.viper.GetString("reporting.health.timeout")
+	if timeoutStr == "" {
+		return 5 * time.Second
+	}
+
+	timeout, err := time.ParseDuration(timeoutStr)
+	if err != nil {
+		return 5 * time.Second
+	}
+
+	return timeout
+}
+
 func (cfg *Config) GetAuthConn() string {
 	return cfg.viper.GetString("auth_service.address")
 }
 
+func (cfg *Config) GetAuthHealthAddress() string {
+	return cfg.viper.GetString("auth_service.health_address")
+}
+
 func (cfg *Config) GetQuestionConn() string {
 	return cfg.viper.GetString("question_service.address")
+}
+
+func (cfg *Config) GetQuestionHealthAddress() string {
+	return cfg.viper.GetString("question_service.health_address")
 }
 
 func (cfg *Config) GetNatsSubject() string {
@@ -108,7 +134,7 @@ func (cfg *Config) GetAsyncTimeout() time.Duration {
 	return cfg.viper.GetDuration("reporting.async_timeout")
 }
 
-func (cfg *Config) GetQueueimit() int {
+func (cfg *Config) GetQueueLimit() int {
 	return cfg.viper.GetInt("reporting.queue_limit")
 }
 

@@ -71,7 +71,7 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 			Resume:     sessionResultDTO.Grade,
 		}); err != nil {
 			if nakErr := msg.Nak(); nakErr != nil {
-				slog.Error("Failed to nak buiseness message", "error", nakErr.Error())
+				slog.Error("Failed to nak business message", "error", nakErr.Error())
 			}
 			return errors.Wrap(err, "DeliverySessionResult failure")
 		}

@@ -3,23 +3,23 @@ package cases_test
 import (
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
 	"github.com/parta4ok/kvs/auth/internal/cases"
 	"github.com/parta4ok/kvs/auth/internal/cases/common/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestNewCommandFactory(t *testing.T) {
 	t.Parallel()
 
 	type deps struct {
-		storage      bool
-		jwtProvider  bool
-		hasher       bool
-		idGenerator  bool
-		messgeBroker bool
+		storage       bool
+		jwtProvider   bool
+		hasher        bool
+		idGenerator   bool
+		messageBroker bool
 	}
 	tests := []struct {
 		name    string
@@ -60,11 +60,11 @@ func TestNewCommandFactory(t *testing.T) {
 		{
 			name: "all deps",
 			deps: deps{
-				storage:      true,
-				jwtProvider:  true,
-				hasher:       true,
-				idGenerator:  true,
-				messgeBroker: true,
+				storage:       true,
+				jwtProvider:   true,
+				hasher:        true,
+				idGenerator:   true,
+				messageBroker: true,
 			},
 			wantErr: false,
 		},
@@ -89,7 +89,7 @@ func TestNewCommandFactory(t *testing.T) {
 			if tc.deps.idGenerator {
 				opts = append(opts, cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)))
 			}
-			if tc.deps.messgeBroker {
+			if tc.deps.messageBroker {
 				opts = append(opts, cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)))
 			}
 

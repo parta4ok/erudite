@@ -54,7 +54,7 @@ func (factory *QuestionFactory) NewQuestion(id string, questionType QuestionType
 	case SingleSelection:
 		if len(variants) > 4 {
 			return nil, errors.Wrap(ErrInvalidParam,
-				"variants must be equal or greater then lentgh 4")
+				"variants must be equal or greater then length 4")
 		}
 		if len(correctAnswer) != 1 {
 			return nil, errors.Wrap(ErrInvalidParam,
@@ -65,7 +65,7 @@ func (factory *QuestionFactory) NewQuestion(id string, questionType QuestionType
 	case MultiSelection:
 		if len(variants) > 4 {
 			return nil, errors.Wrap(ErrInvalidParam,
-				"variants must be equal or greater then lentgh 4")
+				"variants must be equal or greater then length 4")
 		}
 		if len(correctAnswer) < 1 {
 			return nil, errors.Wrap(ErrInvalidParam,

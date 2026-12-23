@@ -26,6 +26,8 @@ var (
 	runRe  = regexp.MustCompile(`^(\s*)run:\s*(.*)$`)
 	envRe  = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$`)
 	varRe  = regexp.MustCompile(`\$([A-Za-z_][A-Za-z0-9_]*)`)
+	// Литеральные вызовы os.Getenv/os.LookupEnv — имя переменной в первых кавычках.
+	envNameRe = regexp.MustCompile(`os\.(?:Getenv|LookupEnv)\("([^"]+)"\)`)
 )
 
 type runBlock struct {
@@ -234,6 +236,8 @@ func TestRunScriptsDoNotInlineExpressions(t *testing.T) {
 // setup-environment обязан записать в .env входы mail-password и
 // tg-bot-token байт-в-байт, даже если значение содержит кавычки, $ и
 // обратные кавычки, и не должен выполнять оболочку по значению.
+// Ключи .env называются так, как переменные читает приложение
+// (EMAIL_PASSWORD, TG_BOT_TOKEN).
 func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 	const action = ".github/actions/setup-environment/action.yml"
 	content := read(t, filepath.Join(repoRoot(t), action))
@@ -276,7 +280,7 @@ func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 	}
 
 	got := parseEnv(read(t, filepath.Join(dir, ".env")))
-	for key, want := range map[string]string{"MAIL_PASSWORD": mailValue, "TG_BOT_TOKEN": tgValue} {
+	for key, want := range map[string]string{"EMAIL_PASSWORD": mailValue, "TG_BOT_TOKEN": tgValue} {
 		if got[key] != want {
 			t.Errorf("%s: %s в .env искажён спецсимволами\n получено: %q\nожидаемо: %q", action, key, got[key], want)
 		}
@@ -284,6 +288,98 @@ func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 	if marks, _ := filepath.Glob(filepath.Join(dir, "pwned_by_*")); len(marks) > 0 {
 		t.Errorf("%s: bash выполнил код из значения секрета (подстановка команды): %v", action, marks)
 	}
+}
+
+// TestEnvFileProvidesVariablesAppsRead: .env, который собирает шаг
+// «Create .env from secrets» действия setup-environment, обязан содержать
+// каждую переменную, читаемую сервисами, — иначе переменная не попадает
+// в контейнер и сервис падает на старте (notificationhub завершает
+// процесс при пустом пароле почты).
+func TestEnvFileProvidesVariablesAppsRead(t *testing.T) {
+	names := appEnvNames(t)
+	if len(names) == 0 {
+		t.Fatal("в исходниках сервисов не найдено ни одной читаемой переменной окружения — проверка .env бессмысленна")
+	}
+
+	const action = ".github/actions/setup-environment/action.yml"
+	content := read(t, filepath.Join(repoRoot(t), action))
+	var targets []runBlock
+	for _, b := range extractRunBlocks(action, content) {
+		if strings.Contains(b.script, ".env") {
+			targets = append(targets, b)
+		}
+	}
+	if len(targets) == 0 {
+		t.Fatalf("в %s не найден run-скрипт, пишущий .env", action)
+	}
+
+	dir := t.TempDir()
+	// Без bash поведенческую часть проверить нельзя: builder-стадия
+	// dockerfile — alpine, где его нет; тест обязателен там, где bash есть.
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash не установлен — builder-стадия dockerfile на alpine; поведенческая проверка выполняется там, где bash есть")
+	}
+	for _, b := range targets {
+		cmd := exec.Command(bash, "-e", "-c", render(b.script))
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), envSlice(stepEnv(stepScope(content, b.line)))...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s:%d: run-скрипт упал при фиктивных входах: %v\nвывод:\n%s", action, b.line, err, out)
+		}
+	}
+
+	got := parseEnv(read(t, filepath.Join(dir, ".env")))
+	var missing []string
+	for _, name := range names {
+		if _, ok := got[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		t.Errorf("%s: .env не содержит переменные, которые читает приложение: %v — сервис упадёт на старте; .env собирает шаг «Create .env from secrets» в этом файле, ключ в нём должен называться так, как читает приложение", action, missing)
+	}
+}
+
+// appEnvNames собирает имена переменных окружения из литеральных вызовов
+// os.Getenv/os.LookupEnv в non-test исходниках сервисов. Имена с суффиксом
+// _CONFIG_PATH — необязательные переопределения пути конфигурации, .env их
+// не обязан предоставлять.
+func appEnvNames(t *testing.T) []string {
+	t.Helper()
+	services := []string{"auth", "question", "reporting", "notificationhub", "toolkit"}
+	found := make(map[string]struct{})
+	for _, svc := range services {
+		err := filepath.WalkDir(filepath.Join(repoRoot(t), svc), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if d.Name() == "testdata" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			for _, m := range envNameRe.FindAllStringSubmatch(read(t, path), -1) {
+				if name := m[1]; !strings.HasSuffix(name, "_CONFIG_PATH") {
+					found[name] = struct{}{}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("обход %s: %v", svc, err)
+		}
+	}
+	names := make([]string, 0, len(found))
+	for n := range found {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func envSlice(vars map[string]string) []string {

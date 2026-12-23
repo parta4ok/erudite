@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/parta4ok/kvs/reporting/internal/cases"
 	"github.com/parta4ok/kvs/reporting/internal/cases/testdata"
@@ -52,7 +52,7 @@ func TestReportingService_GetPassedTopicsByGroups_PopulatesPassedTopics(t *testi
 	authClient.EXPECT().GetUserByID(gomock.Any(), "mentor1").Return(mentor, nil)
 
 	done := make(chan []entities.Student, 1)
-	representer.EXPECT().CovertToFormat(gomock.Any(), gomock.Any()).
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ entities.Format, report entities.Report) ([]byte, error) {
 			reportedStudents, _ := report.GetReport().([]entities.Student)
 			done <- reportedStudents

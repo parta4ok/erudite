@@ -8,6 +8,9 @@ auth:
         public:
             port: :8090
             timeout: 5s
+    health:
+        port: :8060
+        timeout: 5s
     storage:
         type: postgres
     logging:
@@ -26,8 +29,6 @@ jwt:
     ttl: 2h
 nats:
     url: nats://nats:4222
-    subject: sessions.*
-    event_timeout: 5s
 tracing:
     jaeger: jaeger:4318
     switch_on: true

@@ -16,10 +16,6 @@ var (
 	_ cases.MessageBroker = (*Publisher)(nil)
 )
 
-const (
-	SessionFinishedEventType = "SessionResultEvent"
-)
-
 type Publisher struct {
 	pub     *publisher.Publisher
 	subject string

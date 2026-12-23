@@ -161,7 +161,7 @@ func (srv *AuthService) GetLinkedUsers(ctx context.Context, id string,
 }
 
 func (srv *AuthService) GetUserByID(ctx context.Context, userID string) (*entities.User, error) {
-	slog.Info("GetGetUserByID started", slog.String("id", userID))
+	slog.Info("GetUserByID started", slog.String("id", userID))
 
 	ctx, span, cancel := tracer.Start(ctx, "GetUserByID")
 	defer cancel()

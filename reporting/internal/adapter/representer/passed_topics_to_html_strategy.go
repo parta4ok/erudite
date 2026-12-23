@@ -22,7 +22,7 @@ func (strategy *PassedTopicsToHTMLStrategy) Apply(format entities.Format,
 		strings.Contains(reportType.String(), entities.PassedTopicsType)
 }
 
-func (strategy *PassedTopicsToHTMLStrategy) Proccess(report entities.Report) ([]byte, error) {
+func (strategy *PassedTopicsToHTMLStrategy) Process(report entities.Report) ([]byte, error) {
 	passedTopicsReport, ok := report.(*entities.PassedTopicsReport)
 	if !ok {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "expected *entities.PassedTopicsReport")

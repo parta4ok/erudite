@@ -22,7 +22,7 @@ func NewRepresenter() (*Representer, error) {
 	}, nil
 }
 
-func (r *Representer) CovertToFormat(format entities.Format, report entities.Report,
+func (r *Representer) ConvertToFormat(format entities.Format, report entities.Report,
 ) ([]byte, error) {
 	var strategy RepresentStrategy
 
@@ -37,5 +37,5 @@ func (r *Representer) CovertToFormat(format entities.Format, report entities.Rep
 		return nil, errors.Wrap(entities.ErrInvalidParam, "strategy not set")
 	}
 
-	return strategy.Proccess(report)
+	return strategy.Process(report)
 }

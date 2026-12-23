@@ -57,6 +57,27 @@ services:
             - services
             - l1
             - l2
+
+    postgres-migrate:
+        image: migrate/migrate:v4.17.1
+        depends_on:
+            postgres:
+                condition: service_healthy
+        volumes:
+            - ./question/deploy/migrations/postgres:/migrations/question:ro
+            - ./auth/deploy/migrations/postgres:/migrations/auth:ro
+        entrypoint: ["/bin/sh", "-c"]
+        command: >
+            'migrate -path /migrations/question -database "postgresql://postgres:password@postgres:5432/knowledge?sslmode=disable&x-migrations-table=kvs_migrations" up &&
+            migrate -path /migrations/auth -database "postgresql://postgres:password@postgres:5432/knowledge?sslmode=disable&x-migrations-table=auth_migrations" up'
+        restart: "no"
+        networks:
+            - service_network
+        profiles:
+            - services
+            - l1
+            - l2
+
     jaeger:
         image: jaegertracing/all-in-one:latest
         container_name: jaeger
@@ -91,6 +112,7 @@ services:
         ports:
             - "8080:8080"
             - "8081:8081"
+            - "127.0.0.1:8061:8060"
         depends_on:
             postgres:
                 condition: service_healthy
@@ -98,8 +120,16 @@ services:
                 condition: service_healthy
             nats-migrations:
                 condition: service_completed_successfully
+            postgres-migrate:
+                condition: service_completed_successfully
         networks:
             - service_network
+        healthcheck:
+            test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8060/health/ready"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
         profiles:
             - services
             - l2
@@ -110,11 +140,22 @@ services:
         ports:
             - "8091:8091"
             - "8090:8090"
+            - "127.0.0.1:8060:8060"
         depends_on:
             postgres:
                 condition: service_healthy
+            nats:
+                condition: service_healthy
+            postgres-migrate:
+                condition: service_completed_successfully
         networks:
             - service_network
+        healthcheck:
+            test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8060/health/ready"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
         profiles:
             - services
             - l2
@@ -123,6 +164,8 @@ services:
         image: notificationhub-service
         env_file: .env
         restart: always
+        ports:
+            - "127.0.0.1:8063:8060"
         depends_on:
             nats:
                 condition: service_healthy
@@ -130,6 +173,12 @@ services:
                 condition: service_completed_successfully
         networks:
             - service_network
+        healthcheck:
+            test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8060/health/ready"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
         profiles:
             - services
             - l2
@@ -145,8 +194,15 @@ services:
                 condition: service_completed_successfully
         ports:
             - "8070:8070"
+            - "127.0.0.1:8062:8060"
         networks:
             - service_network
+        healthcheck:
+            test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8060/health/ready"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
         profiles:
             - services
             - l2

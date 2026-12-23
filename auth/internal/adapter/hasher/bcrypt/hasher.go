@@ -1,4 +1,4 @@
-package bcryption
+package bcrypt
 
 import (
 	"context"

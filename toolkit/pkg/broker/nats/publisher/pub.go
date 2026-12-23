@@ -16,6 +16,7 @@ var (
 
 type Publisher struct {
 	conn nats.JetStreamContext
+	nc   *nats.Conn
 }
 
 func NewPublisher(natsUrl string) (*Publisher, error) {
@@ -35,7 +36,15 @@ func NewPublisher(natsUrl string) (*Publisher, error) {
 
 	return &Publisher{
 		conn: js,
+		nc:   conn,
 	}, nil
+}
+
+func (publisher *Publisher) Ready(_ context.Context) error {
+	if !publisher.nc.IsConnected() {
+		return errors.Wrap(ErrInternal, "nats connection is not established")
+	}
+	return nil
 }
 
 func (publisher *Publisher) Publish(ctx context.Context, subject string, message []byte) error {

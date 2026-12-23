@@ -27,9 +27,61 @@ linters:
     - nestif
     - nilerr
     - gosec
+    - depguard
   settings:
     lll:
       line-length: 100
+    depguard:
+      rules:
+        entities:
+          files:
+            - "**/internal/entities/**"
+          allow:
+            - $gostd
+            - github.com/pkg/errors
+            - github.com/parta4ok/kvs/auth/internal/entities
+            - github.com/parta4ok/kvs/question/internal/entities
+            - github.com/parta4ok/kvs/reporting/internal/entities
+            - github.com/parta4ok/kvs/notificationhub/internal/entities
+        cases:
+          files:
+            - "**/internal/cases/**"
+          allow:
+            - $gostd
+            - github.com/pkg/errors
+            - github.com/parta4ok/kvs/auth/internal/entities
+            - github.com/parta4ok/kvs/question/internal/entities
+            - github.com/parta4ok/kvs/reporting/internal/entities
+            - github.com/parta4ok/kvs/notificationhub/internal/entities
+            - github.com/parta4ok/kvs/auth/internal/cases
+            - github.com/parta4ok/kvs/question/internal/cases
+            - github.com/parta4ok/kvs/reporting/internal/cases
+            - github.com/parta4ok/kvs/notificationhub/internal/cases
+            - github.com/parta4ok/kvs/toolkit/pkg/tracer
+        port:
+          files:
+            - "**/internal/port/**"
+          deny:
+            - pkg: github.com/parta4ok/kvs/auth/internal/adapter
+              desc: port layer must not import internal adapter
+            - pkg: github.com/parta4ok/kvs/question/internal/adapter
+              desc: port layer must not import internal adapter
+            - pkg: github.com/parta4ok/kvs/reporting/internal/adapter
+              desc: port layer must not import internal adapter
+            - pkg: github.com/parta4ok/kvs/notificationhub/internal/adapter
+              desc: port layer must not import internal adapter
+        adapter:
+          files:
+            - "**/internal/adapter/**"
+          deny:
+            - pkg: github.com/parta4ok/kvs/auth/internal/port
+              desc: adapter layer must not import internal port
+            - pkg: github.com/parta4ok/kvs/question/internal/port
+              desc: adapter layer must not import internal port
+            - pkg: github.com/parta4ok/kvs/reporting/internal/port
+              desc: adapter layer must not import internal port
+            - pkg: github.com/parta4ok/kvs/notificationhub/internal/port
+              desc: adapter layer must not import internal port
   exclusions:
     rules:
       - path: _test\.go
@@ -40,6 +92,7 @@ linters:
           - dupl
           - gosec
           - lll
+          - depguard
       - path: test/
         linters:
           - gocyclo

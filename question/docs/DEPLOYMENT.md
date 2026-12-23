@@ -323,8 +323,11 @@ slog.SetDefault(logger)
 ### Health Check
 
 ```bash
-# Проверка состояния сервиса
-curl http://localhost:8080/kvs/v1/topics
+# Проверка живости процесса (порт состояния, на стенде опубликован на 127.0.0.1:8061)
+curl http://127.0.0.1:8061/health/live
+
+# Проверка готовности (postgres, nats, auth)
+curl http://127.0.0.1:8061/health/ready
 
 # Проверка базы данных
 psql -h localhost -p 5432 -U postgres -c "SELECT 1" knowledge

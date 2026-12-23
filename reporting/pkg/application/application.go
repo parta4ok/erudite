@@ -19,6 +19,7 @@ import (
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/health"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
 
@@ -62,11 +63,29 @@ func (app *App) Start() {
 		WithTracer().
 		WithPort(publicPort).
 		WithPort(consumerPort).
+		WithPort(app.initHealthPort(consumerPort)).
 		Build()
 
 	if err := baseApp.RunAndAwait(context.Background()); err != nil {
 		app.panic(err)
 	}
+}
+
+func (app *App) initHealthPort(consumer *natsport.Port) *health.Port {
+	slog.Info("init health port started")
+
+	healthPort, err := health.New(
+		health.Config{Addr: app.cfg.GetHealthPort(), Timeout: app.cfg.GetHealthTimeout()},
+		health.Check{Name: "nats", Check: consumer.Ready},
+		health.Check{Name: "auth", Check: health.NewLiveProbe(app.cfg.GetAuthHealthAddress())},
+		health.Check{Name: "question", Check: health.NewLiveProbe(app.cfg.GetQuestionHealthAddress())},
+	)
+	if err != nil {
+		err := errors.Wrap(err, "new health port init failure")
+		app.panic(err)
+	}
+
+	return healthPort
 }
 
 func (app *App) initPublicPort(
@@ -187,7 +206,7 @@ func (app *App) initReportingService(
 		authClient,
 		questionClient,
 		app.cfg.GetWorkersLimit(),
-		app.cfg.GetQueueimit(),
+		app.cfg.GetQueueLimit(),
 		app.cfg.GetAsyncTimeout(),
 	)
 	if err != nil {

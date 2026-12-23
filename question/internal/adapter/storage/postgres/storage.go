@@ -18,7 +18,6 @@ import (
 	"github.com/parta4ok/kvs/question/internal/cases"
 	"github.com/parta4ok/kvs/question/internal/entities"
 	"github.com/parta4ok/kvs/question/internal/entities/event"
-	_ "github.com/parta4ok/kvs/question/internal/port/http/public"
 	"github.com/parta4ok/kvs/question/pkg/dto"
 	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
@@ -83,6 +82,13 @@ func (s *Storage) Close() {
 		s.cancel()
 		s.db.Close()
 	})
+}
+
+func (s *Storage) Ready(ctx context.Context) error {
+	if err := s.db.Ping(ctx); err != nil {
+		return errors.Wrapf(entities.ErrInternal, "postgres ping failure: %v", err)
+	}
+	return nil
 }
 
 func (s *Storage) GetTopics(ctx context.Context) ([]string, error) {
@@ -189,8 +195,6 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 	query := `INSERT INTO kvs.sessions (session_id, user_id, state, topics`
 
 	switch sessionStatus {
-	case entities.InitState:
-		query += s.makeInitStateSessionQuery()
 	case entities.ActiveState:
 		query += s.makeActiveStateSessionQuery()
 
@@ -271,7 +275,7 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 			return err
 		}
 
-		sesseionResult, err := session.GetSessionResult()
+		sessionResult, err := session.GetSessionResult()
 		if err != nil {
 			err := errors.Wrap(err, "session GetSessionResult failure")
 			slog.Error("session GetSessionResult failure", "error", err.Error())
@@ -280,7 +284,13 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 		}
 
 		parameters = append(parameters, questionsIDs, startedAt, answersListJSON, isExpired,
-			sesseionResult.IsSuccess, sesseionResult.Grade)
+			sessionResult.IsSuccess, sessionResult.Grade)
+
+	default:
+		err := errors.Wrapf(entities.ErrInvalidState, "session has invalid state: %s", sessionStatus)
+		slog.Error("session has invalid state", "error", err.Error())
+		span.SetError(err)
+		return err
 	}
 
 	tx, err := s.db.Begin(ctx)
@@ -486,7 +496,7 @@ func (s *Storage) recoverSession(ctx context.Context, sessionID string, stateNam
 
 func (s *Storage) getQuestionsByID(ctx context.Context, questionsIDs []string) (
 	[]entities.Question, error) {
-	slog.Info("getQuestionsByID strarted")
+	slog.Info("getQuestionsByID started")
 	ctx, span, cancel := tracer.Start(ctx, "getQuestionsByIDPostgresSpan")
 	defer cancel()
 
@@ -571,12 +581,6 @@ func (s *Storage) processingQuestionsRows(_ context.Context, rows pgx.Rows) ([]e
 
 	slog.Info("processingQuestionsRows completed")
 	return questions, nil
-}
-
-func (s *Storage) makeInitStateSessionQuery() string {
-	return `
-		) values ($1, $2, $3, $4);
-	`
 }
 
 func (s *Storage) makeActiveStateSessionQuery() string {
@@ -695,11 +699,6 @@ func (s *Storage) GetAllCompletedUserSessions(ctx context.Context, userID string
 
 	rows, err := s.db.Query(ctx, query, args...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found completed sessions with userID=%s", userID)
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "search completed user sessions failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)
@@ -790,7 +789,7 @@ func (s *Storage) GetAllCompletedUserSessions(ctx context.Context, userID string
 	return userSessions, nil
 }
 
-func (s *Storage) checkTopics(ctx context.Context, requestdTopics []string) error {
+func (s *Storage) checkTopics(ctx context.Context, requestedTopics []string) error {
 	slog.Info("checkTopics started")
 	ctx, span, cancel := tracer.Start(ctx, "checkTopicsPostgresSpan")
 	defer cancel()
@@ -800,10 +799,10 @@ func (s *Storage) checkTopics(ctx context.Context, requestdTopics []string) erro
 		return err
 	}
 
-	for _, requestedTopic := range requestdTopics {
+	for _, requestedTopic := range requestedTopics {
 		if !slices.Contains(existsTopic, requestedTopic) {
 			err := errors.Wrapf(entities.ErrNotFound,
-				"requested topic: %s not included in existings topics", requestedTopic)
+				"requested topic: %s not included in existing topics", requestedTopic)
 			slog.Error("requested topic not included in existing topics",
 				"error", err.Error(), "topic", requestedTopic)
 			span.SetError(err)
@@ -814,7 +813,7 @@ func (s *Storage) checkTopics(ctx context.Context, requestdTopics []string) erro
 }
 
 //nolint:funlen //ok
-func (s *Storage) GetPassedUserTopics(ctx context.Context, studentds []string) (
+func (s *Storage) GetPassedUserTopics(ctx context.Context, students []string) (
 	map[string][]*entities.Topic, error) {
 	slog.Info("GetPassedUserTopics started")
 	ctx, span, cancel := tracer.Start(ctx, "GetPassedUserTopicsPostgresSpan")
@@ -825,11 +824,6 @@ func (s *Storage) GetPassedUserTopics(ctx context.Context, studentds []string) (
 	topicQuery := `SELECT topic_id, name FROM kvs.topics`
 	rows, err := s.db.Query(ctx, topicQuery)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found existed topics")
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "not found existed topics failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)
@@ -854,18 +848,13 @@ func (s *Storage) GetPassedUserTopics(ctx context.Context, studentds []string) (
 		return nil, err
 	}
 
-	args := []interface{}{studentds}
+	args := []interface{}{students}
 
 	query := `SELECT user_id, topics from kvs.sessions WHERE state = 'completed state' AND
  	is_passed = TRUE AND user_id = ANY($1)`
 
 	rows, err = s.db.Query(ctx, query, args...)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			err := errors.Wrapf(entities.ErrNotFound, "not found passed topics for users")
-			slog.Warn(err.Error())
-			return nil, err
-		}
 		err := errors.Wrapf(entities.ErrInternal, "search passed users topics failure: %v", err)
 		slog.Warn(err.Error())
 		span.SetError(err)
@@ -962,8 +951,8 @@ func (s *Storage) GetUnpublishedEvents(ctx context.Context) ([]event.Event, erro
 	`
 	rows, err := s.db.Query(ctx, query)
 	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "rows with unsended events failure: %v", err)
-		slog.Warn("rows with unsended events", "error", err.Error())
+		err := errors.Wrapf(entities.ErrInternal, "rows with unsent events failure: %v", err)
+		slog.Warn("rows with unsent events", "error", err.Error())
 		span.SetError(err)
 		return nil, err
 	}
@@ -978,8 +967,8 @@ func (s *Storage) GetUnpublishedEvents(ctx context.Context) ([]event.Event, erro
 		)
 
 		if err := rows.Scan(&id, &eventType, &payload); err != nil {
-			err := errors.Wrapf(entities.ErrInternal, "scan unsended events failure: %v", err)
-			slog.Warn("scan unsended events", "error", err.Error())
+			err := errors.Wrapf(entities.ErrInternal, "scan unsent events failure: %v", err)
+			slog.Warn("scan unsent events", "error", err.Error())
 			span.SetError(err)
 			return nil, err
 		}
@@ -1045,8 +1034,8 @@ func (s *Storage) MarkEventAsPublished(
 
 	tag, err := tx.Exec(ctx, query, params...)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "mark event as sended failure: %v", err)
-		slog.Error("mark event as sended failure", "error", err.Error())
+		err = errors.Wrapf(entities.ErrInternal, "mark event as sent failure: %v", err)
+		slog.Error("mark event as sent failure", "error", err.Error())
 		span.SetError(err)
 		return err
 	}

@@ -285,4 +285,4 @@ curl -X POST http://localhost:8080/kvs/v1/123/1234567890/complete_session \
 
 - [Архитектура системы](ARCHITECTURE.md)
 - [Руководство по развертыванию](DEPLOYMENT.md)
-- [Swagger спецификация](../api/http/v1/question/public/swagger.json)
+- [Swagger спецификация](../../api/http/v1/question/public/swagger.json)

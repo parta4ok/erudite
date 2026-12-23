@@ -13,15 +13,15 @@ type ErrorResponse struct {
 
 // statusTexts — транспортный словарь «код → текст»: единственный источник открытых текстов err_msg.
 var statusTexts = map[int]string{
-	http.StatusBadRequest:            "invalid param",
-	http.StatusUnauthorized:         "unauthorized",
-	http.StatusForbidden:            "forbidden",
-	http.StatusNotFound:             "not found",
-	http.StatusMethodNotAllowed:     "method not allowed",
-	http.StatusConflict:             "conflict",
-	http.StatusUnprocessableEntity:  "unprocessable entity",
+	http.StatusBadRequest:          "invalid param",
+	http.StatusUnauthorized:        "unauthorized",
+	http.StatusForbidden:           "forbidden",
+	http.StatusNotFound:            "not found",
+	http.StatusMethodNotAllowed:    "method not allowed",
+	http.StatusConflict:            "conflict",
+	http.StatusUnprocessableEntity: "unprocessable entity",
 	http.StatusInternalServerError: "internal error",
-	http.StatusServiceUnavailable:   "service unavailable",
+	http.StatusServiceUnavailable:  "service unavailable",
 }
 
 // ErrorStatus — строка таблицы сервиса «sentinel-ошибка → код ответа».

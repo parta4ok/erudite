@@ -96,8 +96,8 @@ func TestServer_UpdateUser(t *testing.T) {
 	newUsername := "new-name"
 
 	tests := []struct {
-		name   string
-		update *entities.UserUpdate
+		name    string
+		update  *entities.UserUpdate
 		rawBody string
 	}{
 		{
@@ -167,7 +167,7 @@ func TestServer_GetAllUsers(t *testing.T) {
 			Username: "admin@kvs.ru",
 			FullName: "Admin",
 			Rights:   []string{"admin"},
-			Contacts:  map[string]string{"email": "admin@kvs.ru"},
+			Contacts: map[string]string{"email": "admin@kvs.ru"},
 			GroupID:  "g1",
 		}},
 	}, nil)

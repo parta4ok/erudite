@@ -53,9 +53,9 @@ func TestServer_GetMentorGroups(t *testing.T) {
 			wantBody:   `[]`,
 		},
 		{
-			name:   "mentor requests own groups",
-			claims: &accessor.Claims{Subject: mentorID},
-			groups: []*entities.Group{group},
+			name:       "mentor requests own groups",
+			claims:     &accessor.Claims{Subject: mentorID},
+			groups:     []*entities.Group{group},
 			wantStatus: http.StatusOK,
 			wantBody: `[{"id": "group-id", "name": "Group",` +
 				` "students": [{"id": "student-id", "username": "student@kvs.ru", "fullname": "Student"}]}]`,

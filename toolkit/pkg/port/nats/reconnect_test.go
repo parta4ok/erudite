@@ -37,8 +37,11 @@ const (
 // восстановления, доходит до обработчика.
 func TestReconnect_PortRecoversAfterOutage(t *testing.T) {
 	// В красном состоянии цикл выборки крутит «nats fetch failure» без паузы:
-	// за дедлайн накапливаются миллионы лог-строк, гасим логгер.
+	// за дедлайн накапливаются миллионы лог-строк, гасим логгер; после теста
+	// возвращаем прежний, чтобы не влиять на остальные тесты пакета.
+	prevLogger := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { slog.SetDefault(prevLogger) })
 
 	upstream := os.Getenv("TEST_NATS_CONN")
 	require.NotEmpty(t, upstream, "TEST_NATS_CONN is not set")

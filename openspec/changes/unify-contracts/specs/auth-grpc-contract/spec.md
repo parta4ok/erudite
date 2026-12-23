@@ -32,7 +32,7 @@
 
 ### Requirement: Именование полей
 
-Поля всех сообщений `auth.proto` — запросов и ответов — SHALL быть в `snake_case` (`recipient`, `student`, `user`, `group`); сообщения-запросы SHALL именоваться `<Rpc>Request` и нести одно поле-идентификатор: `GetLinkedUsersRequest.student_id`, `GetMentorGroupsRequest.mentor_id`, `GetUserByIDRequest.user_id`, `GetGroupTitleByIDRequest.group_id`. `[З2-А]` Имя студента в составе групп SHALL передаваться полем `username`; поле `name` SHALL отсутствовать.
+Поля всех сообщений `auth.proto` — запросов и ответов — SHALL быть в `snake_case` (`recipient`, `student`, `user`, `group`); сообщения-запросы SHALL именоваться `<Rpc>Request` и нести одно поле-идентификатор: `GetLinkedUsersRequest.student_id`, `GetMentorGroupsRequest.mentor_id`, `GetUserByIDRequest.user_id`, `GetGroupTitleByIDRequest.group_id`. Имя студента в составе групп SHALL передаваться полем `username`; поле `name` SHALL отсутствовать.
 
 #### Scenario: Имена полей в сгенерированном коде
 
@@ -41,7 +41,7 @@
 
 #### Scenario: Имя студента в группе
 
-- **WHEN** `GetMentorGroups` возвращает группы со студентами `[З2-А]`
+- **WHEN** `GetMentorGroups` возвращает группы со студентами
 - **THEN** каждый студент несёт имя пользователя в поле `username`; поля `name` нет
 
 ### Requirement: Опциональный ментор в связке
@@ -55,12 +55,12 @@
 
 ### Requirement: Клиенты мапят коды в ошибки домена
 
-Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды всех RPC в ошибки домена одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, `Unauthenticated` → `ErrUnauthorized`, любой иной код и транспортный сбой → `ErrInternal`. Сервисы-потребители SHALL сопоставлять ошибку клиента с sentinel-ошибкой и НЕ SHALL разбирать статус-коды. `[З4-А]` Ошибки клиента — те же значения, что sentinel-ошибки `entities` потребителей: перевод не требуется.
+Клиент toolkit (`toolkit/pkg/auth/client`) SHALL переводить статус-коды всех RPC в ошибки домена одной таблицей: `InvalidArgument` → `ErrInvalidParam`, `NotFound` → `ErrNotFound`, `Unauthenticated` → `ErrUnauthorized`, любой иной код и транспортный сбой → `ErrInternal`. Сервисы-потребители SHALL сопоставлять ошибку клиента с sentinel-ошибкой и НЕ SHALL разбирать статус-коды. Ошибки клиента — те же значения, что sentinel-ошибки `entities` потребителей: перевод не требуется.
 
 #### Scenario: NotFound из auth
 
 - **WHEN** auth возвращает `NotFound` на `GetUserByID`
-- **THEN** клиент возвращает ошибку, для которой `errors.Is(err, entities.ErrNotFound)` истинно `[З4-А]`
+- **THEN** клиент возвращает ошибку, для которой `errors.Is(err, entities.ErrNotFound)` истинно
 
 #### Scenario: Остальные коды
 
@@ -74,9 +74,9 @@
 
 ### Requirement: Ошибка клиента хранит sentinel-ошибку и причину
 
-Ошибка клиента SHALL быть обёрткой sentinel-ошибки через `pkg/errors`: `errors.Is` находит sentinel-ошибку через дальнейшие обёртки потребителя, текст статус-кода SHALL сохраняться в сообщении ошибки.
+Ошибка клиента SHALL хранить sentinel-ошибку в цепочке: `errors.Is` находит её через дальнейшие обёртки потребителя; текст статус-кода SHALL сохраняться в сообщении ошибки.
 
 #### Scenario: Цепочка сохраняется
 
-- **WHEN** auth возвращает `NotFound` с текстом причины, и потребитель заворачивает ошибку клиента через `pkg/errors`
+- **WHEN** auth возвращает `NotFound` с текстом причины, и потребитель заворачивает ошибку клиента с сохранением цепочки
 - **THEN** `errors.Is` находит `ErrNotFound` через обёртку потребителя, а текст ошибки клиента содержит текст причины

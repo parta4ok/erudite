@@ -51,7 +51,7 @@
 
 ### Requirement: Форма результата сессии в HTTP
 
-Результат сессии в ответах `POST /kvs/v1/{session_id}/complete_session` и `GET /kvs/v1/completed_sessions` SHALL сохранять прежнюю форму: `is_success` (логическое) и `grade` (строка) с прежними значениями `[З3-А]`.
+Результат сессии в ответах `POST /kvs/v1/{session_id}/complete_session` и `GET /kvs/v1/completed_sessions` SHALL сохранять прежнюю форму: `is_success` (логическое) и `grade` (строка) с прежними значениями.
 
 #### Scenario: Сданная сессия
 

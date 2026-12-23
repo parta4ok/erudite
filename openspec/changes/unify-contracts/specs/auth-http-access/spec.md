@@ -67,7 +67,7 @@
 
 ### Requirement: Единая таблица кодов ответов
 
-Код HTTP-ответа SHALL определяться по ошибке домена единой таблицей, общей для всех сервисов: `ErrInvalidParam` — 400; `ErrUnauthorized` и `[З1-А]` `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. Для ошибок таблицы `err_msg` SHALL содержать текст sentinel-ошибки совпавшей строки — без текста обёрток; ошибка вне таблицы даёт 500 с текстом `internal error`.
+Код HTTP-ответа SHALL определяться по ошибке домена единой таблицей, общей для всех сервисов: `ErrInvalidParam` — 400; `ErrUnauthorized` и `ErrInvalidPassword` — 401; `ErrForbidden` — 403; `ErrNotFound` — 404; `ErrAlreadyExists` и `ErrInvalidState` — 409; `ErrUnprocessableEntity` — 422; `ErrServiceUnavailable` — 503. Для ошибок таблицы `err_msg` SHALL содержать текст sentinel-ошибки совпавшей строки — без текста обёрток; ошибка вне таблицы даёт 500 с текстом `internal error`.
 
 #### Scenario: Код по строке таблицы
 
@@ -81,17 +81,17 @@
 
 ### Requirement: Отказ signin
 
-При неверных учётных данных — неизвестном пользователе или неверном пароле — `POST /auth/v1/signin` SHALL отвечать одним и тем же кодом и одинаковым телом: ответ SHALL НЕ раскрывать, существует ли пользователь. `[З1-А]` Код отказа — 401. Сбой хранилища при входе SHALL отвечать 500.
+При неверных учётных данных — неизвестном пользователе или неверном пароле — `POST /auth/v1/signin` SHALL отвечать одним и тем же кодом и одинаковым телом: ответ SHALL НЕ раскрывать, существует ли пользователь. Код отказа — 401. Сбой хранилища при входе SHALL отвечать 500.
 
 #### Scenario: Неизвестный пользователь
 
 - **WHEN** клиент отправляет `POST /auth/v1/signin` с несуществующим `username`
-- **THEN** система возвращает 401 с телом `{"status_code": 401, "err_msg": "..."}` `[З1-А]`
+- **THEN** система возвращает 401 с телом `{"status_code": 401, "err_msg": "..."}`
 
 #### Scenario: Неверный пароль
 
 - **WHEN** клиент отправляет `POST /auth/v1/signin` с существующим `username` и неверным `password`
-- **THEN** система возвращает 401 с тем же телом, что при неизвестном пользователе `[З1-А]`
+- **THEN** система возвращает 401 с тем же телом, что при неизвестном пользователе
 
 #### Scenario: Сбой хранилища при входе
 
@@ -100,21 +100,21 @@
 
 ### Requirement: Ответы роутера
 
-На неизвестный путь и на неверный метод публичные HTTP-порты всех сервисов SHALL отвечать 404 и 405 с телом единого envelope и `Content-Type: application/json`: `{"status_code": 404, "err_msg": "not found"}` и `{"status_code": 405, "err_msg": "method not allowed"}` `[З6-А]`.
+На неизвестный путь и на неверный метод публичные HTTP-порты всех сервисов SHALL отвечать 404 и 405 с телом единого envelope и `Content-Type: application/json`: `{"status_code": 404, "err_msg": "not found"}` и `{"status_code": 405, "err_msg": "method not allowed"}`.
 
 #### Scenario: Неизвестный путь
 
 - **WHEN** клиент с валидным токеном вызывает снятый путь `GET /auth/v1/{user_id}/mentor-groups`
-- **THEN** система возвращает 404 с телом `{"status_code": 404, "err_msg": "not found"}` `[З6-А]`
+- **THEN** система возвращает 404 с телом `{"status_code": 404, "err_msg": "not found"}`
 
 #### Scenario: Неверный метод
 
 - **WHEN** клиент вызывает существующий путь `POST /auth/v1/signin` методом `PATCH`
-- **THEN** система возвращает 405 с телом `{"status_code": 405, "err_msg": "method not allowed"}` `[З6-А]`
+- **THEN** система возвращает 405 с телом `{"status_code": 405, "err_msg": "method not allowed"}`
 
 ### Requirement: Именование полей пользователей
 
-В JSON публичного API auth имя пользователя SHALL сериализоваться как `username` во всех DTO (`add-user`, `update-user`, `users`, `signin`); поля `login` и `name` для имени пользователя SHALL отсутствовать. `[З2-А]` В ответах `groups` и `mentor-groups` каждый элемент `students` SHALL нести `username`; идентификатор ментора SHALL именоваться `mentor_id` в запросе `add-group` и ответе `groups` вместо `linked_id`.
+В JSON публичного API auth имя пользователя SHALL сериализоваться как `username` во всех DTO (`add-user`, `update-user`, `users`, `signin`); поля `login` и `name` для имени пользователя SHALL отсутствовать. В ответах `groups` и `mentor-groups` каждый элемент `students` SHALL нести `username`; идентификатор ментора SHALL именоваться `mentor_id` в запросе `add-group` и ответе `groups` вместо `linked_id`.
 
 #### Scenario: Вход и создание пользователя используют одно имя поля
 
@@ -133,17 +133,17 @@
 
 #### Scenario: Имя студента в группах
 
-- **WHEN** клиент запрашивает `GET /auth/v1/groups` или `GET /auth/v1/mentor-groups` `[З2-А]`
+- **WHEN** клиент запрашивает `GET /auth/v1/groups` или `GET /auth/v1/mentor-groups`
 - **THEN** каждый элемент `students` содержит `username` и не содержит `name`
 
 #### Scenario: Идентификатор ментора
 
-- **WHEN** клиент отправляет `PUT /auth/v1/add-group` с полем `mentor_id` и запрашивает `GET /auth/v1/groups` `[З2-А]`
+- **WHEN** клиент отправляет `PUT /auth/v1/add-group` с полем `mentor_id` и запрашивает `GET /auth/v1/groups`
 - **THEN** группа создаётся; ответ `groups` содержит `mentor_id` и не содержит `linked_id`
 
 ### Requirement: Старые поля в запросе
 
-Неизвестные поля JSON-тела запроса SHALL игнорироваться `[З7-А]`: поля `login` и `name` больше не читаются, обязательность остальных полей не снижается.
+Неизвестные поля JSON-тела запроса SHALL игнорироваться: поля `login` и `name` больше не читаются, обязательность остальных полей не снижается.
 
 #### Scenario: Запрос только со старым полем на входе
 

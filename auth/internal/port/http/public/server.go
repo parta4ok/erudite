@@ -10,7 +10,7 @@ import (
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/parta4ok/kvs/auth/pkg/dto"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
-	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
@@ -30,6 +30,15 @@ const (
 
 	PortType = "http_public_auth"
 )
+
+// statusMap — таблица auth «sentinel-ошибка → код»; единственный источник кодов для httpx.Error.
+var statusMap = httpx.StatusMap{
+	{Err: entities.ErrInvalidParam, Status: http.StatusBadRequest},
+	{Err: entities.ErrInvalidPassword, Status: http.StatusUnauthorized},
+	{Err: entities.ErrForbidden, Status: http.StatusForbidden},
+	{Err: entities.ErrNotFound, Status: http.StatusNotFound},
+	{Err: entities.ErrAlreadyExists, Status: http.StatusConflict},
+}
 
 type Server struct {
 	factory cases.CommandFactory
@@ -85,7 +94,7 @@ func (s *Server) Routes() []httpport.Route {
 			Handler: s.UpdateUser, Rights: []string{accessor.RoleAdmin},
 		},
 		{
-			Method: http.MethodGet, Pattern: basePath + "/{user_id}" + getMentorGroupsPath,
+			Method: http.MethodGet, Pattern: basePath + getMentorGroupsPath,
 			Handler: s.GetMentorGroups, Rights: []string{accessor.RoleMentor},
 		},
 		{
@@ -130,16 +139,16 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to signinRequestDTO failure: %v", err)
 		slog.Error("decode req body to signinRequestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	res, err := s.factory.NewSignInCommand(requestDTO.Login, requestDTO.Password).Exec(ctx)
+	res, err := s.factory.NewSignInCommand(requestDTO.Username, requestDTO.Password).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "signin command executing failure")
 		slog.Error("signin command executing failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -147,7 +156,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "signin command executing completed with nil result")
 		slog.Error("signin command executing completed with nil result", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -155,7 +164,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "signin command executing completed with bad status")
 		slog.Error("signin command executing completed with bad status", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -166,16 +175,16 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal token failure: %v", err)
 		slog.Error("marshal token failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	resp.WriteHeader(http.StatusCreated)
+	resp.WriteHeader(http.StatusOK)
 	if _, err = resp.Write(data); err != nil {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -212,7 +221,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to requestDTO failure: %v", err)
 		slog.Error("decode req body to requestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -227,7 +236,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "create base user user failure")
 		slog.Error("create base user user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -236,7 +245,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "add user command failure")
 		slog.Error("add user command failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -244,7 +253,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "add user failure")
 		slog.Error("add user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -257,7 +266,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -266,7 +275,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -303,7 +312,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
 		slog.Error("userID invalid", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -312,7 +321,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "delete user command failure")
 		slog.Error("delete user command failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -320,7 +329,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "delete user failure")
 		slog.Error("delete user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -360,7 +369,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
 		slog.Error("userID invalid", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -369,7 +378,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInvalidParam, "invalid request body")
 		slog.Error("invalid request body", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -388,7 +397,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "update user command exec failure")
 		slog.Error("update user command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -396,7 +405,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "update user failure")
 		slog.Error("update user failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -409,7 +418,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -418,7 +427,7 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -455,16 +464,16 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 			"decode req body to requestDTO failure: %v", err)
 		slog.Error("decode req body to requestDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.LinkedID).Exec(ctx)
+	res, err := s.factory.NewAddGroupCommand(requestDTO.Title, requestDTO.MentorID).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "add group command exec failure")
 		slog.Error("add group command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -472,7 +481,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "add group failure")
 		slog.Error("add group failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -485,7 +494,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -494,7 +503,7 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -525,33 +534,22 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 
 	resp.Header().Set("Content-Type", "application/json")
 
-	userID := chi.URLParam(req, "user_id")
-
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "userID invalid")
-		slog.Error("userID invalid", "error", err.Error())
+	// The mentor is the token subject; the path carries no owner id (design D4).
+	subject, ok := accessor.Subject(ctx)
+	if !ok {
+		err := errors.Wrap(entities.ErrForbidden, "token subject not found")
+		slog.Warn("mentor groups request denied", slog.String("subject", subject))
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
-	// Missing subject counts as a mismatch: empty sub does not pass introspection.
-	subject, _ := accessor.Subject(req.Context())
-	if subject != userID {
-		err := errors.Wrap(entities.ErrForbidden, "token subject does not match the requested user")
-		slog.Warn("mentor groups request denied",
-			slog.String("subject", subject), slog.String("requestedUserID", userID))
-		span.SetError(err)
-		s.errProcessing(resp, err)
-		return
-	}
-
-	res, err := s.factory.NewGetMentorGroupsCommand(userID).Exec(ctx)
+	res, err := s.factory.NewGetMentorGroupsCommand(subject).Exec(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "get mentor groups command exec failure")
 		slog.Error("get mentor groups command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -560,7 +558,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -575,7 +573,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 
@@ -590,7 +588,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -599,7 +597,7 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -633,7 +631,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "get all users command exec failure")
 		slog.Error("get all users command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -642,7 +640,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -663,7 +661,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -672,7 +670,7 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -706,7 +704,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(err, "get all groups command exec failure")
 		slog.Error("get all groups command exec failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -715,7 +713,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrap(entities.ErrInternal, "result assertion failure")
 		slog.Error("result assertion failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -724,14 +722,14 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		groupDTO := dto.GroupDTO{
 			ID:       group.GetID(),
 			Name:     group.GetName(),
-			LinkedID: group.GetLinkedID(),
+			MentorID: group.GetLinkedID(),
 			Students: make([]dto.StudentDTO, 0),
 		}
 
 		for _, student := range group.GetStudents() {
 			studentDTO := dto.StudentDTO{
 				ID:       student.GetID(),
-				Name:     student.GetName(),
+				Username: student.GetName(),
 				Fullname: student.GetFullname(),
 			}
 
@@ -746,7 +744,7 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "marshal response failure: %v", err)
 		slog.Error("marshal response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -755,41 +753,9 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
-}
-
-func (s *Server) errProcessing(resp http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	errDTO := dto.ErrorDTO{
-		StatusCode: statusCode,
-		ErrMsg:     err.Error(),
-	}
-
-	switch {
-	case errors.Is(err, entities.ErrInvalidParam):
-		errDTO.StatusCode = http.StatusBadRequest
-	case errors.Is(err, middleware.ErrUnauthorized):
-		errDTO.StatusCode = http.StatusUnauthorized
-	case errors.Is(err, entities.ErrForbidden):
-		errDTO.StatusCode = http.StatusForbidden
-	case errors.Is(err, entities.ErrNotFound):
-		errDTO.StatusCode = http.StatusNotFound
-	case errors.Is(err, entities.ErrAlreadyExists):
-		errDTO.StatusCode = http.StatusConflict
-	}
-
-	errDtoData, err := json.Marshal(&errDTO)
-	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "marshal failure: %v", err)
-		slog.Error("marshal failure", "error", err.Error())
-		http.Error(resp, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	resp.WriteHeader(errDTO.StatusCode)
-	resp.Write(errDtoData) //nolint:errcheck,gosec //ok
 }
 
 // DynamicRegistration initiates dynamic registration by sending a 4-digit code
@@ -820,7 +786,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"decode req body to DynamicRegistrationDTO failure: %v", err)
 		slog.Error("decode req body to DynamicRegistrationDTO failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -829,7 +795,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 		err := errors.Wrap(err, "dynamic register command executing failure")
 		slog.Error("dynamic register command executing failure", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -838,7 +804,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"dynamic register command executing completed with nil result")
 		slog.Error("dynamic register command executing completed with nil result", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 
@@ -847,7 +813,7 @@ func (s *Server) DynamicRegistration(resp http.ResponseWriter, req *http.Request
 			"Dynamic register command executing completed with bad status")
 		slog.Error("dynamic register command executing completed with bad status", "error", err.Error())
 		span.SetError(err)
-		s.errProcessing(resp, err)
+		httpx.Error(resp, err, statusMap)
 		return
 	}
 

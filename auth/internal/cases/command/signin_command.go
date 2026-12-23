@@ -50,7 +50,13 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 
 	user, err := command.storage.GetUserByUsername(ctx, command.userName)
 	if err != nil {
-		err = errors.Wrap(err, "GetUserByUsername")
+		// Неизвестный пользователь неотличим от неверного пароля: ответ не раскрывает
+		// существование имени (design D1, пункт 7).
+		if errors.Is(err, entities.ErrNotFound) {
+			err = errors.Wrap(entities.ErrInvalidPassword, "GetUserByUsername: unknown user")
+		} else {
+			err = errors.Wrap(err, "GetUserByUsername")
+		}
 		slog.Error("GetUserByUsername", "error", err.Error())
 		span.SetError(err)
 		return nil, err

@@ -670,16 +670,18 @@ func getJwt(t *testing.T) string {
 
 	client := &http.Client{Timeout: timeout}
 	type AuthData struct {
-		Login    string `json:"login"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
-	data, err := json.Marshal(&AuthData{Login: "admin@kvs.ru", Password: "password123"})
+	data, err := json.Marshal(&AuthData{Username: "admin@kvs.ru", Password: "password123"})
 	require.NoError(t, err)
 
 	resp, err := client.Post("http://localhost:8090/auth/v1/signin", "application/json", bytes.NewReader(data))
 	require.NoError(t, err)
 	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	type Token struct {
 		Token string `json:"token"`
@@ -698,11 +700,11 @@ func getNewUserJwt(t *testing.T, login, pass string) string {
 
 	client := &http.Client{Timeout: timeout}
 	type AuthData struct {
-		Login    string `json:"login"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 
-	data, err := json.Marshal(&AuthData{Login: login, Password: pass})
+	data, err := json.Marshal(&AuthData{Username: login, Password: pass})
 	require.NoError(t, err)
 
 	resp, err := client.Post("http://localhost:8090/auth/v1/signin", "application/json", bytes.NewReader(data))
@@ -928,12 +930,12 @@ func createGroup(t *testing.T, adminJWT string, title string, mentorID string) s
 
 	type AddGroupRequestDTO struct {
 		Title    string `json:"title"`
-		LinkedID string `json:"linked_id"`
+		MentorID string `json:"mentor_id"`
 	}
 
 	groupDTO := &AddGroupRequestDTO{
 		Title:    title,
-		LinkedID: mentorID,
+		MentorID: mentorID,
 	}
 
 	client := &http.Client{Timeout: timeout}
@@ -1230,7 +1232,7 @@ func createMentorWithTelegram(t *testing.T, adminJWT string, telegramID string) 
 
 type UserDTO struct {
 	// required: true
-	Username string `json:"name"`
+	Username string `json:"username"`
 	// required: true
 	Password string `json:"password"`
 	// required: true
@@ -1701,7 +1703,7 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 	require.NotEmpty(t, student3ID)
 
 	client := &http.Client{Timeout: timeout}
-	req, err := http.NewRequest(http.MethodGet, "http://localhost:8090/auth/v1/"+mentorID+"/mentor-groups", nil)
+	req, err := http.NewRequest(http.MethodGet, "http://localhost:8090/auth/v1/mentor-groups", nil)
 	require.NoError(t, err)
 
 	req.Header.Add("Authorization", fmt.Sprintf("Bearer %s", mentorJWT))
@@ -1714,7 +1716,7 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 
 	type StudentDTO struct {
 		ID       string `json:"id"`
-		Name     string `json:"name"`
+		Username string `json:"username"`
 		Fullname string `json:"fullname"`
 	}
 
@@ -1766,6 +1768,10 @@ func Test_GetMentorGroups_Success(t *testing.T) {
 	require.Equal(t, student1ID, studentsMap["Иван Иванов"].ID)
 	require.Equal(t, student2ID, studentsMap["Мария Сидорова"].ID)
 	require.Equal(t, student3ID, studentsMap["Петр Смирнов"].ID)
+
+	for _, student := range studentsMap {
+		require.NotEmpty(t, student.Username)
+	}
 
 	deleteUser(t, adminJWT, student1ID)
 	deleteUser(t, adminJWT, student2ID)

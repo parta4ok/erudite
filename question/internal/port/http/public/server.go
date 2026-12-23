@@ -107,9 +107,10 @@ func (s *Server) Routes() []httpport.Route {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200  {object}  dto.TopicsDTO  "Successfully retrieved list of topics"
-// @Failure      400  {object}  dto.ErrorDTO   "Invalid request parameters"
-// @Failure      404  {object}  dto.ErrorDTO   "No topics found"
-// @Failure      500  {object}  dto.ErrorDTO   "Internal server error"
+// @Failure      400  {object}  httpx.ErrorResponse   "Invalid request parameters"
+// @Failure      401  {object}  httpx.ErrorResponse   "Unauthorized"
+// @Failure      404  {object}  httpx.ErrorResponse   "No topics found"
+// @Failure      500  {object}  httpx.ErrorResponse   "Internal server error"
 // @Router       /topics [get]
 func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 	slog.Info("GetTopics started")
@@ -156,9 +157,12 @@ func (s *Server) GetTopics(resp http.ResponseWriter, req *http.Request) {
 // @Param        Authorization header string true "Bearer {token}"
 // @Param        request body dto.TopicsDTO true "Selected topics"
 // @Success      201 {object} dto.SessionDTO "Successfully created session"
-// @Failure      400 {object} dto.ErrorDTO "Invalid parameters"
-// @Failure      404 {object} dto.ErrorDTO "Topics not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
+// @Failure      400 {object} httpx.ErrorResponse "Invalid parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "Topics not found"
+// @Failure      422 {object} httpx.ErrorResponse "Unprocessable entity"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /start_session [post]
 //
 //nolint:funlen //ok
@@ -249,9 +253,13 @@ func (s *Server) StartSession(resp http.ResponseWriter, req *http.Request) {
 // @Param        session_id path int true "Session ID"
 // @Param        request body dto.UserAnswersListDTO true "User answers"
 // @Success      200 {object} dto.SessionResultDTO "Successfully completed session"
-// @Failure      400 {object} dto.ErrorDTO "Invalid parameters"
-// @Failure      404 {object} dto.ErrorDTO "Session not found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
+// @Failure      400 {object} httpx.ErrorResponse "Invalid parameters"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404 {object} httpx.ErrorResponse "Session not found"
+// @Failure      409 {object} httpx.ErrorResponse "Conflict"
+// @Failure      422 {object} httpx.ErrorResponse "Unprocessable entity"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /{session_id}/complete_session [post]
 //
 //nolint:funlen //ok
@@ -348,8 +356,9 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
 // @Success      200 {object} dto.CompletedSessionsResponseListDTO "List of completed sessions"
-// @Failure      404 {object} dto.ErrorDTO "No completed sessions found"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      404 {object} httpx.ErrorResponse "No completed sessions found"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /completed_sessions [get]
 //
 // //nolint:funlen //ok

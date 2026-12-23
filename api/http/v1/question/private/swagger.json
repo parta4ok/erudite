@@ -43,13 +43,13 @@
                     "400": {
                         "description": "Bad request - invalid student IDs format",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/dto.ErrorDTO"
+                            "$ref": "#/definitions/httpx.ErrorResponse"
                         }
                     }
                 }
@@ -57,23 +57,10 @@
         }
     },
     "definitions": {
-        "dto.ErrorDTO": {
-            "type": "object",
-            "properties": {
-                "error_message": {
-                    "description": "error message\nrequired: false\nexample: topic not set: not found",
-                    "type": "string"
-                },
-                "status_code": {
-                    "description": "HTTP status code\nrequired: true\nexample: 404",
-                    "type": "integer"
-                }
-            }
-        },
         "dto.StudentsIDsDTO": {
             "type": "object",
             "properties": {
-                "students_ids": {
+                "student_ids": {
                     "description": "list of students id\nrequired: true",
                     "type": "array",
                     "items": {
@@ -107,6 +94,17 @@
                 "title": {
                     "description": "required: true",
                     "type": "string"
+                }
+            }
+        },
+        "httpx.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "err_msg": {
+                    "type": "string"
+                },
+                "status_code": {
+                    "type": "integer"
                 }
             }
         }

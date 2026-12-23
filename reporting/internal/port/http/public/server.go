@@ -77,10 +77,11 @@ func (s *Server) Routes() []httpport.Route {
 // @Produce      json
 // @Security     ApiKeyAuth
 // @Param        Authorization header string true "Bearer {token}"
-// @Success      200  {string}  string  "Successfully report generated"
-// @Failure      400  {object}  dto.ErrorDTO   "Invalid request parameters"
-// @Failure      404  {object}  dto.ErrorDTO   "No topics found"
-// @Failure      500  {object}  dto.ErrorDTO   "Internal server error"
+// @Success      202  "Report request accepted, empty body"
+// @Failure      401  {object}  httpx.ErrorResponse   "Unauthorized"
+// @Failure      403  {object}  httpx.ErrorResponse   "Forbidden"
+// @Failure      500  {object}  httpx.ErrorResponse   "Internal server error"
+// @Failure      503  {object}  httpx.ErrorResponse   "Service unavailable"
 // @Router       /passed-topics [get]
 func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 	ctx, span, cancel := tracer.Start(req.Context(), "GetPassedTopicsHandlerSpan")

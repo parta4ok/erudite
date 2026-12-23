@@ -13,7 +13,7 @@
 ## Общие пакеты
 
 - `toolkit/pkg/`: `accessor`, `application`, `auth` (+`client`), `broker/nats` (`publisher`, `connopt`), `config`, `cron`, `httpx`, `logger`, `middleware`, `question` (+`client`), `tracer`
-- `toolkit/pkg/port/`: `grpc`, `http`, `nats`, `health`
+- `toolkit/pkg/port/`: `grpc`, `http` (+`swaggerassert` — общий помощник контрактных тестов «спецификация = Routes()»), `nats`, `health`
 
 ## Контракты
 

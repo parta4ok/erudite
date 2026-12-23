@@ -74,8 +74,8 @@ func (s *Server) Routes() []httpport.Route {
 // @Produce      json
 // @Param        students body dto.StudentsIDsDTO true "List of student IDs"
 // @Success      200 {object} dto.StudentsTopicsDTO "Map of student IDs to their passed topics"
-// @Failure      400 {object} dto.ErrorDTO "Bad request - invalid student IDs format"
-// @Failure      500 {object} dto.ErrorDTO "Internal server error"
+// @Failure      400 {object} httpx.ErrorResponse "Bad request - invalid student IDs format"
+// @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /passed_topics [post]
 func (s *Server) GetPassedStudentsTopics(resp http.ResponseWriter, req *http.Request) {
 	slog.Info("GetPassedStudentsTopics started")

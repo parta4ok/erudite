@@ -16,17 +16,21 @@ import (
 	privateTestdata "github.com/parta4ok/kvs/question/internal/port/http/private/testdata"
 	"github.com/parta4ok/kvs/question/internal/port/http/public"
 	publicTestdata "github.com/parta4ok/kvs/question/internal/port/http/public/testdata"
-	httpport "github.com/parta4ok/kvs/toolkit/pkg/port/http"
+	"github.com/parta4ok/kvs/toolkit/pkg/port/http/swaggerassert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
 const (
-	publicSpecRepoRel  = "api/http/v1/question/public/swagger.json"
-	privateSpecRepoRel = "api/http/v1/question/private/swagger.json"
+	publicSpecRepoRel    = "api/http/v1/question/public/swagger.json"
+	privateSpecRepoRel   = "api/http/v1/question/private/swagger.json"
+	authSpecRepoRel      = "api/http/v1/auth/swagger.json"
+	reportingSpecRepoRel = "api/http/v1/reporting/public/swagger.json"
 
-	publicRegenTask  = "swag_gen_question_public"
-	privateRegenTask = "swag_gen_question_private"
+	publicRegenTask    = "swag_gen_question_public"
+	privateRegenTask   = "swag_gen_question_private"
+	authRegenTask      = "swag_gen_auth"
+	reportingRegenTask = "swag_gen_reporting_public"
 )
 
 func TestPublicSwaggerSpecMatchesServedRoutes(t *testing.T) {
@@ -38,9 +42,8 @@ func TestPublicSwaggerSpecMatchesServedRoutes(t *testing.T) {
 	srv, err := public.New(public.WithService(publicTestdata.NewMockService(ctrl)))
 	require.NoError(t, err)
 
-	assertSpecMatchesServedRoutes(t,
-		filepath.Join(repoRoot(t), publicSpecRepoRel),
-		"public", publicRegenTask, srv.Routes())
+	swaggerassert.AssertSpecMatchesServedRoutes(t,
+		publicSpecRepoRel, "question public", publicRegenTask, srv.Routes())
 }
 
 func TestPrivateSwaggerSpecMatchesServedRoutes(t *testing.T) {
@@ -52,43 +55,8 @@ func TestPrivateSwaggerSpecMatchesServedRoutes(t *testing.T) {
 	srv, err := private.New(private.WithService(privateTestdata.NewMockService(ctrl)))
 	require.NoError(t, err)
 
-	assertSpecMatchesServedRoutes(t,
-		filepath.Join(repoRoot(t), privateSpecRepoRel),
-		"private", privateRegenTask, srv.Routes())
-}
-
-// assertSpecMatchesServedRoutes checks that the committed swagger spec declares
-// exactly the routes that the port code serves (method + path, relative to the
-// spec basePath). The specs under api/http/v1/question are contract documents:
-// they must track the code, otherwise the published contract drifts
-// (study_platform-2hw: the specs of the public and private ports were crossed).
-func assertSpecMatchesServedRoutes(
-	t *testing.T,
-	specFile, portName, regenTask string,
-	portRoutes []httpport.Route,
-) {
-	t.Helper()
-
-	basePath, committed := specRoutes(t, specFile)
-	served := servedRoutes(t, basePath, portRoutes)
-
-	require.Equal(t, served, committed,
-		"committed swagger spec %s does not match the routes served by the question %s port code; "+
-			"regenerate the spec with `task %s` and commit it (study_platform-2hw)",
-		specFile, portName, regenTask)
-}
-
-func servedRoutes(t *testing.T, basePath string, portRoutes []httpport.Route) []string {
-	t.Helper()
-
-	routes := make([]string, 0, len(portRoutes))
-	for _, r := range portRoutes {
-		routes = append(routes,
-			strings.ToUpper(r.Method)+" "+strings.TrimPrefix(r.Pattern, basePath))
-	}
-	slices.Sort(routes)
-
-	return routes
+	swaggerassert.AssertSpecMatchesServedRoutes(t,
+		privateSpecRepoRel, "question private", privateRegenTask, srv.Routes())
 }
 
 func specRoutes(t *testing.T, specFile string) (basePath string, routes []string) {
@@ -140,13 +108,14 @@ func repoRoot(t *testing.T) string {
 }
 
 // TestSwagGenTasksReproduceCommittedSpecs runs the swag init command of each
-// question task from taskfile.yml (with --output redirected to a temp dir) and
-// requires the result to be byte-identical to the committed spec. This guards
-// the taskfile scan scope (study_platform-2hw: --exclude pointed at the target
-// port itself, so regeneration crossed the public and private specs) and the
-// idempotence of regeneration. Skipped where swag is not installed (for
-// example the alpine builder stage). The committed specs were generated with
-// swag v1.16.4; another version may format the output differently.
+// swag_gen task from taskfile.yml (from the repository root, with --output
+// redirected to a temp dir) and requires the result to be byte-identical to
+// the committed spec. This guards the taskfile scan scope (study_platform-2hw:
+// --exclude pointed at the target port itself, so regeneration crossed the
+// public and private specs) and the idempotence of regeneration. Skipped where
+// swag is not installed (for example the alpine builder stage). The committed
+// specs were generated with swag v1.16.4 (taskfile var SWAG_VERSION); another
+// version may format the output differently.
 func TestSwagGenTasksReproduceCommittedSpecs(t *testing.T) {
 	swagBin, err := exec.LookPath("swag")
 	if err != nil {
@@ -161,6 +130,8 @@ func TestSwagGenTasksReproduceCommittedSpecs(t *testing.T) {
 	}{
 		{publicRegenTask, publicSpecRepoRel},
 		{privateRegenTask, privateSpecRepoRel},
+		{authRegenTask, authSpecRepoRel},
+		{reportingRegenTask, reportingSpecRepoRel},
 	}
 
 	for _, tc := range cases {
@@ -169,7 +140,7 @@ func TestSwagGenTasksReproduceCommittedSpecs(t *testing.T) {
 			args := swagInitArgs(t, filepath.Join(root, "taskfile.yml"), tc.task, outDir)
 
 			cmd := exec.Command(swagBin, args...)
-			cmd.Dir = filepath.Join(root, "question")
+			cmd.Dir = root
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, "swag init from task %s failed: %s", tc.task, out)
 

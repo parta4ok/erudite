@@ -18,7 +18,8 @@ go install github.com/go-task/task/v3/cmd/task@latest
 # Установка линтера
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
-# Установка Swagger генератора — закреплённая версия из taskfile.yml;
+# Установка генераторов контрактов — swag, protoc, protoc-gen-go
+# и protoc-gen-go-grpc, закреплённые версии из taskfile.yml;
 # команда запускается из корня репозитория
 task contracts:tools
 

@@ -21,7 +21,8 @@ go install github.com/go-task/task/v3/cmd/task@latest
 # Установка golang-migrate
 go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 
-# Установка swag для генерации Swagger — закреплённая версия из taskfile.yml;
+# Установка генераторов контрактов — swag, protoc, protoc-gen-go
+# и protoc-gen-go-grpc, закреплённые версии из taskfile.yml;
 # команда запускается из корня репозитория
 task contracts:tools
 

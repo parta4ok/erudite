@@ -2,18 +2,7 @@
 
 Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато. Зависит от `fix-critical-pipeline-bugs`, `unify-contracts`, `refactor-foundation`.
 
-## 1. Потребители NATS
-
-- [ ] 1.1 `toolkit/pkg/port/nats`: `Handler` возвращает `error`; порт выполняет ack/терминальный ack/`NakWithDelay` по D1; терминальная ошибка — sentinel `nats.ErrTerminal` в toolkit
-- [ ] 1.2 Мигратор: `MaxDeliver = 5` для обоих потребителей; `ConsumerMigration.Apply` обновляет конфигурацию существующего потребителя (`UpdateConsumer`)
-- [ ] 1.3 reporting consumer: ack/nak-логика удалена, возвращает ошибку; `ErrNotFound` получателя и дубликат — терминальные
-- [ ] 1.4 notificationhub consumer: то же; ошибка `SendMessage` — временная (следующий канал решает адаптер)
-- [ ] 1.5 Unit-тесты порта (fakerun/NATS-мок): временная ошибка → `NakWithDelay` с ростом задержки; терминальная → ack; исчерпание попыток → ack + error-лог
-
-## 2. Reporting
-
-- [ ] 2.1 Дедуп по `session_id`: LRU (10k) в `ReportingService`; повтор → лог + терминальный ack без задачи; unit-тест на дубль
-- [ ] 2.2 `deployment/reporting.yaml`: `nats.max_deliver`, `nats.backoff_base` (если вынесены в конфиг)
+Задачи 1.1–1.5, 2.1–2.2 и 5.3 (ручная проверка backoff) сняты — подтверждение после работы, повторы с паузой, окончательные исходы события и защита от повтора отчёта закрыты change `resilient-report-delivery` (`../resilient-report-delivery/tasks.md`); нумерация оставшихся задач не переносится, чтобы ссылки в bd не ломались.
 
 ## 3. NotificationHub
 
@@ -33,4 +22,3 @@
 
 - [ ] 5.1 `go build ./... && go test ./... && golangci-lint run` — зелёные
 - [ ] 5.2 L2 на профиле `l2`: ни одной реальной отправки (проверка логов sink); `docker compose stop` SMTP-независимо: старт notificationhub без telegram
-- [ ] 5.3 Ручная проверка backoff: недоступный канал → рост задержки в логах NATS, после 5 попыток — терминальный ack

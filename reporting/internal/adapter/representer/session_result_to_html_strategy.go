@@ -66,24 +66,26 @@ func (strategy *SessionResultToHTMLStrategy) prepareSessionData(report *entities
 ) (*SessionData, error) {
 	sessionResult := report
 
-	var questions []QuestionData
+	selectionsByID := make(map[string][]string, len(sessionResult.Answers))
+	for _, answer := range sessionResult.Answers {
+		selectionsByID[answer.QuestionID] = answer.Selections
+	}
 
-	for questionText := range sessionResult.Questions {
-		userAnswers := sessionResult.UserAnswer[questionText]
-
+	questions := make([]QuestionData, 0, len(sessionResult.Questions))
+	for _, question := range sessionResult.Questions {
 		questions = append(questions, QuestionData{
-			ID:          fmt.Sprintf("q_%d", len(questions)+1),
-			Subject:     questionText,
-			UserAnswers: userAnswers,
+			ID:          question.QuestionID,
+			Subject:     question.Subject,
+			UserAnswers: selectionsByID[question.QuestionID],
 		})
 	}
 
 	var status, statusColor string
-	switch {
-	case sessionResult.IsSuccess:
+	switch sessionResult.Status {
+	case entities.SessionStatusPassed:
 		status = "Успех"
 		statusColor = "#28a745" // green
-	case sessionResult.IsExpire:
+	case entities.SessionStatusExpired:
 		status = "Время истекло"
 		statusColor = "#ffc107" // yellow
 	default:
@@ -91,12 +93,18 @@ func (strategy *SessionResultToHTMLStrategy) prepareSessionData(report *entities
 		statusColor = "#dc3545" // red
 	}
 
+	// Резюме — та же пара строк, что GradeText() у question.
+	resume := fmt.Sprintf("%.2f percents", sessionResult.Score)
+	if sessionResult.Status == entities.SessionStatusExpired {
+		resume = "session expired"
+	}
+
 	return &SessionData{
 		StudentName: fmt.Sprintf("%s (%s)", sessionResult.UserName, sessionResult.UserID),
 		GroupTitle:  sessionResult.GroupTitle,
-		IsSuccess:   sessionResult.IsSuccess,
-		IsExpired:   sessionResult.IsExpire,
-		Resume:      sessionResult.Resume,
+		IsSuccess:   sessionResult.Status == entities.SessionStatusPassed,
+		IsExpired:   sessionResult.Status == entities.SessionStatusExpired,
+		Resume:      resume,
 		Topics:      sessionResult.Topics,
 		Questions:   questions,
 		Status:      status,

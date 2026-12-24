@@ -11,17 +11,37 @@ const (
 	SessionResultType = "session_result"
 )
 
+// SessionStatus — статус, посчитанный question; reporting показывает его как есть.
+type SessionStatus string
+
+const (
+	SessionStatusPassed  SessionStatus = "passed"
+	SessionStatusFailed  SessionStatus = "failed"
+	SessionStatusExpired SessionStatus = "expired"
+)
+
+// Question — вопрос сессии: ключируется question_id, не текстом.
+type Question struct {
+	QuestionID string
+	Subject    string
+}
+
+// Answer — отправленный пользователем ответ; части вопросов может не быть.
+type Answer struct {
+	QuestionID string
+	Selections []string
+}
+
 type SessionResult struct {
 	kind       MessageType
 	UserID     string
 	UserName   string
 	GroupTitle string
 	Topics     []string
-	Questions  map[string][]string
-	UserAnswer map[string][]string
-	IsExpire   bool
-	IsSuccess  bool
-	Resume     string
+	Questions  []Question
+	Answers    []Answer
+	Status     SessionStatus
+	Score      float64
 }
 
 func NewSessionResult(
@@ -29,10 +49,10 @@ func NewSessionResult(
 	userName string,
 	groupTitle string,
 	topics []string,
-	questions map[string][]string,
-	answers map[string][]string,
-	isExpire, isSuccess bool,
-	resume string,
+	questions []Question,
+	answers []Answer,
+	status SessionStatus,
+	score float64,
 ) (*SessionResult, error) {
 	if strings.TrimSpace(userID) == "" {
 		return nil, errors.Wrap(ErrInvalidParam, "user id is empty")
@@ -54,12 +74,22 @@ func NewSessionResult(
 		return nil, errors.Wrap(ErrInvalidParam, "questions list is empty")
 	}
 
-	if len(answers) == 0 {
-		return nil, errors.Wrap(ErrInvalidParam, "answers list is empty")
+	for _, question := range questions {
+		if strings.TrimSpace(question.QuestionID) == "" {
+			return nil, errors.Wrap(ErrInvalidParam, "question id is empty")
+		}
 	}
 
-	if strings.TrimSpace(resume) == "" {
-		return nil, errors.Wrap(ErrInvalidParam, "resume is empty")
+	for _, answer := range answers {
+		if strings.TrimSpace(answer.QuestionID) == "" {
+			return nil, errors.Wrap(ErrInvalidParam, "answer question id is empty")
+		}
+	}
+
+	switch status {
+	case SessionStatusPassed, SessionStatusFailed, SessionStatusExpired:
+	default:
+		return nil, errors.Wrap(ErrInvalidParam, "status is outside the enumeration")
 	}
 
 	return &SessionResult{
@@ -68,10 +98,9 @@ func NewSessionResult(
 		GroupTitle: groupTitle,
 		Topics:     topics,
 		Questions:  questions,
-		UserAnswer: answers,
-		IsExpire:   isExpire,
-		IsSuccess:  isSuccess,
-		Resume:     strings.TrimSpace(resume),
+		Answers:    answers,
+		Status:     status,
+		Score:      score,
 	}, nil
 }
 
@@ -88,14 +117,5 @@ func (sr *SessionResult) Kind() MessageType {
 }
 
 func (sr *SessionResult) SetMessageType() {
-	sr.kind = MessageType(fmt.Sprintf("%s.%s_%s",
-		ReportType,
-		SessionResultType,
-		sr.tuneFullname(sr.UserName),
-	))
-}
-
-func (sr *SessionResult) tuneFullname(fullname string) string {
-	parts := strings.Split(fullname, " ")
-	return strings.Join(parts, "_")
+	sr.kind = MessageType(fmt.Sprintf("%s.%s", ReportType, SessionResultType))
 }

@@ -261,10 +261,9 @@ func (service *ReportingService) DeliverySessionResult(
 			groupTitle,
 			session.Topics,
 			session.Questions,
-			session.UserAnswer,
-			session.IsExpire,
-			session.IsSuccess,
-			session.Resume,
+			session.Answers,
+			session.Status,
+			session.Score,
 		)
 		if err != nil {
 			slog.Error("creature new session result failure", "error", err.Error())

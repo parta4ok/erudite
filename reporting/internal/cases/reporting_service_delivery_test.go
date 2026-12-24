@@ -128,23 +128,30 @@ func awaitDelivered(t *testing.T, delivered <-chan struct{}) {
 	}
 }
 
-func newSessionResult(userID string) *entities.SessionResult {
-	return &entities.SessionResult{
-		UserID:     userID,
-		Topics:     []string{"topic1"},
-		Questions:  map[string][]string{"question1": {"answer1"}},
-		UserAnswer: map[string][]string{"question1": {"answer1"}},
-		IsSuccess:  true,
-		Resume:     "85%",
-	}
+func newSessionResult(t *testing.T, userID string) *entities.SessionResult {
+	t.Helper()
+
+	session, err := entities.NewSessionResult(
+		userID,
+		"Student Name",
+		"Group 1",
+		[]string{"topic1"},
+		[]entities.Question{{QuestionID: "1", Subject: "question1"}},
+		[]entities.Answer{{QuestionID: "1", Selections: []string{"answer1"}}},
+		entities.SessionStatusPassed,
+		85,
+	)
+	require.NoError(t, err)
+
+	return session
 }
 
 func deliverSessions(t *testing.T, service *cases.ReportingService) {
 	t.Helper()
 
 	ctx := context.Background()
-	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(studentID)))
-	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(nextStudentID)))
+	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(t, studentID)))
+	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(t, nextStudentID)))
 }
 
 func TestReportingService_DeliverySessionResult_StudentWithoutMentor(t *testing.T) {

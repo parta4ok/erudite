@@ -25,14 +25,10 @@ func NewConsumer(service port.Service) (*Consumer, error) {
 	return &Consumer{service: service}, nil
 }
 
-func (c *Consumer) HandleMessage(msg *nats.Msg) {
+func (c *Consumer) HandleMessage(msg *nats.Msg) error {
 	slog.Info("Received message", slog.String("subject", msg.Subject))
 
-	if err := c.processEvent(msg); err != nil {
-		slog.Error("Failed to process event",
-			slog.String("subject", msg.Subject),
-			slog.String("error", err.Error()))
-	}
+	return c.processEvent(msg)
 }
 
 func (c *Consumer) processEvent(msg *nats.Msg) error {
@@ -60,21 +56,15 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 		Status:    entities.SessionStatus(sessionCompleted.Status),
 		Score:     sessionCompleted.Score,
 	}); err != nil {
-		if nakErr := msg.Nak(); nakErr != nil {
-			slog.Error("Failed to nak business message", "error", nakErr.Error())
-		}
 		return errors.Wrap(err, "DeliverySessionResult failure")
-	}
-
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge processed message", "error", ackErr.Error())
 	}
 
 	return nil
 }
 
-// skipContractViolation подтверждает событие, нарушающее контракт, без повторной
-// доставки. Причина — ошибка пакета контракта, тело сообщения в журнал не попадает.
+// skipContractViolation регистрирует событие, нарушающее контракт, без
+// повторной доставки: обработчик возвращает nil, подтверждает порт. Причина —
+// ошибка пакета контракта, тело сообщения в журнал не попадает.
 func (c *Consumer) skipContractViolation(msg *nats.Msg, err error) {
 	if errors.Is(err, eventsv1.ErrUnsupportedVersion) {
 		slog.Warn("Skip event with unsupported version",
@@ -84,12 +74,6 @@ func (c *Consumer) skipContractViolation(msg *nats.Msg, err error) {
 		slog.Error("Skip event violating the contract",
 			slog.String("subject", msg.Subject),
 			slog.String("reason", err.Error()))
-	}
-
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge skipped message",
-			slog.String("subject", msg.Subject),
-			slog.String("error", ackErr.Error()))
 	}
 }
 

@@ -137,6 +137,31 @@ func TestConsumer_HandleMessage_DynamicRegistrationStarted(t *testing.T) {
 	consumer.HandleMessage(&natsDriver.Msg{Subject: registrationSubject, Data: data})
 }
 
+// D2: ошибка сервиса возвращается порту как есть — повторами отвечает порт;
+// свою запись об ошибке сервиса потребитель не пишет.
+func TestConsumer_HandleMessage_ServiceErrorReturned(t *testing.T) {
+	logs := captureLogs(t)
+	consumer, svc := newConsumer(t)
+
+	svc.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(entities.ErrInternal)
+
+	data := marshalEvent(t, eventsv1.ReportReadyEventType, eventsv1.ReportReady{
+		Kind:   eventsv1.KindSessionResult,
+		Format: eventsv1.FormatHTML,
+		Content: "<html>отчёт с ФИО студента</html>",
+		Recipient: eventsv1.Recipient{
+			ID:       "mentor-1",
+			Contacts: map[string]string{"email": "m@kvs.ru"},
+		},
+	})
+
+	err := consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotContains(t, logs.String(), "Failed to process event",
+		"consumer must not log service errors")
+}
+
 // EC «Строка outbox без версии»: сообщение старого формата (до контракта) —
 // подтверждение с предупреждением, сервис не вызан, тело в журнал не попадает.
 func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {

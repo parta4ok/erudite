@@ -16,16 +16,22 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func passedTopicsRequest(t *testing.T, subject string) *http.Request {
+func passedTopicsRequestWithClaims(t *testing.T, claims *accessor.Claims) *http.Request {
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodGet, "/reporting/v1/passed-topics", nil)
-	if subject != "" {
-		req = req.WithContext(context.WithValue(req.Context(), accessor.UserClaims,
-			&accessor.Claims{Subject: subject}))
+
+	return req.WithContext(context.WithValue(req.Context(), accessor.UserClaims, claims))
+}
+
+func passedTopicsRequest(t *testing.T, subject string) *http.Request {
+	t.Helper()
+
+	if subject == "" {
+		return httptest.NewRequest(http.MethodGet, "/reporting/v1/passed-topics", nil)
 	}
 
-	return req
+	return passedTopicsRequestWithClaims(t, &accessor.Claims{Subject: subject})
 }
 
 // errEnvelope — единое тело ошибки {"status_code", "err_msg"} (спека reporting-http-access).
@@ -138,8 +144,8 @@ func TestServer_GetPassedTopics_UnknownError(t *testing.T) {
 	require.NotContains(t, rec.Body.String(), "wrap context")
 }
 
-// RHA «Единообразное тело ошибки»: «Обработчик без субъекта токена» —
-// запрос без claims даёт 403, сервис не вызывается.
+// D1 enforce-ownership: отсутствие субъекта — конфигурационная ошибка
+// (middleware не отработал) — ErrInternal → 500, сервис не вызывается.
 func TestServer_GetPassedTopics_SubjectMissing(t *testing.T) {
 	t.Parallel()
 
@@ -155,5 +161,25 @@ func TestServer_GetPassedTopics_SubjectMissing(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.GetPassedTopics(rec, passedTopicsRequest(t, ""))
 
-	requireErrEnvelope(t, rec, http.StatusForbidden, "forbidden")
+	requireErrEnvelope(t, rec, http.StatusInternalServerError, "internal error")
+}
+
+// Пустой субъект в claims: accessor.Subject даёт ok=false — тот же исход
+// 500, мёртвая половина условия mentorID == "" убрана.
+func TestServer_GetPassedTopics_EmptySubject(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	// EXPECT не назначается: сервис не должен вызываться.
+	service := testdata.NewMockService(ctrl)
+
+	srv, err := public.New(public.WithService(service))
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	srv.GetPassedTopics(rec, passedTopicsRequestWithClaims(t, &accessor.Claims{Subject: ""}))
+
+	requireErrEnvelope(t, rec, http.StatusInternalServerError, "internal error")
 }

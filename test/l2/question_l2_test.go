@@ -21,10 +21,6 @@ const (
 	timeout = 30 * time.Second
 )
 
-const (
-	rootUserID = "1"
-)
-
 func Test_Topics_Success(t *testing.T) {
 	t.Parallel()
 
@@ -85,8 +81,6 @@ func Test_Topics_Unauthorized(t *testing.T) {
 
 func TestCreateSession(t *testing.T) {
 	t.Parallel()
-
-	_ = rootUserID
 
 	requestBody := map[string]interface{}{
 		"topics": []string{"Базы данных", "Базовые типы в Go"},

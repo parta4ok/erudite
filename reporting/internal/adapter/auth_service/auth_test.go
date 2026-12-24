@@ -91,9 +91,9 @@ func newAuthServiceUnderFake(t *testing.T, srv authv1.AuthServiceServer) *authse
 	go func() { _ = server.Serve(lis) }()
 	t.Cleanup(server.Stop)
 
-	// При передаче любой опции client.New не подставляет значения по умолчанию:
-	// учётные данные передаются вместе с диалером. passthrough — чтобы gRPC отдал
-	// адрес диалеру, а не DNS-резолверу.
+	// bufconn требует своего диалера; insecure-учётные данные и tracer-интерцептор
+	// client.New подставляет по умолчанию. passthrough — чтобы gRPC отдал адрес
+	// диалеру, а не DNS-резолверу.
 	svc, err := authservice.NewAuthService("passthrough:///"+lis.Addr().String(),
 		authservice.WithDialOptions(
 			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {

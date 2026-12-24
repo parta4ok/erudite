@@ -17,12 +17,12 @@ type AuthClient struct {
 }
 
 func New(addr string, opts ...grpc.DialOption) (*AuthClient, error) {
-	if len(opts) == 0 {
-		opts = []grpc.DialOption{
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			grpc.WithUnaryInterceptor(tracer.UnaryClientInterceptor()),
-		}
-	}
+	// Умолчания подставляются всегда; опции вызывающего применяются после
+	// и могут их перекрыть.
+	opts = append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(tracer.UnaryClientInterceptor()),
+	}, opts...)
 
 	conn, err := grpc.NewClient(addr, opts...)
 	if err != nil {

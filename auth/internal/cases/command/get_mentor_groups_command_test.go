@@ -1,7 +1,9 @@
 package command_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/parta4ok/kvs/auth/internal/cases/command"
@@ -76,6 +78,29 @@ func TestGetMentorGroupsCommand_Exec(t *testing.T) {
 			require.Equal(it, &entities.CommandResult{Success: true, Payload: expectedGroups}, res)
 		})
 	}
+}
+
+// Имя в записи журнала соответствует вызванной команде — GetMentorGroupsCommand,
+// не AddUserCommand. Без t.Parallel(): тест подменяет slog.Default.
+func TestGetMentorGroupsCommand_ExecLogName(t *testing.T) {
+	logs := &bytes.Buffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	setGetMentorGroups(context.Background(), t, storage, "mentor-id", nil, nil)
+
+	res, err := command.NewGetMentorGroupsCommand(storage, "mentor-id").
+		Exec(context.Background())
+
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	require.Contains(t, logs.String(), "GetMentorGroupsCommand exec started")
+	require.NotContains(t, logs.String(), "AddUserCommand exec started")
 }
 
 func setGetMentorGroups(ctx context.Context, t *testing.T, s *testdata.MockStorage, mentorID string, groups []*entities.Group, err error) {

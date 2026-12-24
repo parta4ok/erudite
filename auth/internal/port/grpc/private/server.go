@@ -92,7 +92,7 @@ func (a *AuthService) Introspect(ctx context.Context, req *authv1.IntrospectRequ
 
 func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.GetLinkedUsersRequest,
 ) (*authv1.LinkedUsersResponse, error) {
-	slog.Info("GetLinkedUser started")
+	slog.Info("GetLinkedUsers started")
 	ctx, span, cancel := tracer.Start(ctx, "GetLinkedUsersGRPCHandlerSpan")
 	defer cancel()
 

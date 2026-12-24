@@ -210,6 +210,38 @@ func TestAuthService_GetMentorGroups_LogName(t *testing.T) {
 	require.NotContains(t, logs.String(), "GetLinkedUser started")
 }
 
+// Имя в записи журнала соответствует вызванному методу — GetLinkedUsers.
+func TestAuthService_GetLinkedUsers_LogName(t *testing.T) {
+	// Без t.Parallel(): тест подменяет slog.Default.
+	logs := captureLogs(t)
+
+	studentID := "student-id"
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	factory := casetestdata.NewMockCommandFactory(ctrl)
+	command := entitiestestdata.NewMockCommand(ctrl)
+
+	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
+		Success: true,
+		Payload: &entities.LinkedUsers{Student: &entities.User{ID: studentID}},
+	}, nil)
+
+	factory.EXPECT().NewGetLinkedUsersCommand(studentID).Return(command)
+
+	svc, err := private.New(private.WithFactory(factory))
+	require.NoError(t, err)
+
+	resp, err := svc.GetLinkedUsers(context.Background(),
+		&authv1.GetLinkedUsersRequest{StudentId: studentID})
+
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.Contains(t, logs.String(), "GetLinkedUsers started")
+	require.NotContains(t, logs.String(), "GetLinkedUser started")
+}
+
 // 9qt: Exec вернул (nil, nil) — Internal без паники; контракт интерфейса
 // команды не гарантирует непустой результат.
 func TestAuthService_NilResult(t *testing.T) {

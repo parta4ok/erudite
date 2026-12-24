@@ -29,7 +29,7 @@ func NewGetMentorGroupsCommand(storage common.Storage, mentorID string) *GetMent
 }
 
 func (command *GetMentorGroupsCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
-	slog.Info("AddUserCommand exec started")
+	slog.Info("GetMentorGroupsCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroupsCommandExecSpan")
 	defer cancel()
 

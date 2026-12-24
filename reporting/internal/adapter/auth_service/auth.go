@@ -115,7 +115,7 @@ func (srv *AuthService) GetLinkedUsers(ctx context.Context, id string,
 ) (*entities.LinkedMentorAndStudent, error) {
 	slog.Info("GetLinkedUsers started", slog.String("id", id))
 
-	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroups")
+	ctx, span, cancel := tracer.Start(ctx, "GetLinkedUsers")
 	defer cancel()
 
 	req := &authv1.GetLinkedUsersRequest{

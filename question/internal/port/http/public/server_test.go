@@ -13,6 +13,7 @@ import (
 	"github.com/parta4ok/kvs/question/internal/port/http/public"
 	"github.com/parta4ok/kvs/question/internal/port/http/public/testdata"
 	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
+	"github.com/parta4ok/kvs/toolkit/pkg/httpx"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -31,12 +32,8 @@ func completeSessionRequest(t *testing.T, body string) *http.Request {
 	return req
 }
 
-// errEnvelope — единое тело ошибки {"status_code", "err_msg"} (спека question-http-access).
-type errEnvelope struct {
-	StatusCode int    `json:"status_code"`
-	ErrMsg     string `json:"err_msg"`
-}
-
+// requireErrEnvelope — единое тело ошибки {"status_code", "err_msg"}
+// (спека question-http-access); декодирует в контрактный httpx.ErrorResponse.
 func requireErrEnvelope(t *testing.T, rec *httptest.ResponseRecorder,
 	wantStatus int, wantMsg string) {
 	t.Helper()
@@ -44,7 +41,7 @@ func requireErrEnvelope(t *testing.T, rec *httptest.ResponseRecorder,
 	require.Equal(t, wantStatus, rec.Code, "body: %s", rec.Body.String())
 	require.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
-	var envelope errEnvelope
+	var envelope httpx.ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
 	require.Equal(t, wantStatus, envelope.StatusCode)
 	require.Equal(t, wantMsg, envelope.ErrMsg)

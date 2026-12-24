@@ -90,7 +90,7 @@ func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 	slog.Info("GetPassedTopics started")
 
 	mentorID, ok := accessor.Subject(req.Context())
-	if !ok || mentorID == "" {
+	if !ok {
 		err := errors.Wrap(entities.ErrForbidden, "subject missing in token")
 		slog.Error("subject missing in token", "error", err.Error())
 		span.SetError(err)

@@ -2,13 +2,10 @@ package tests_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -59,54 +56,6 @@ func TestPrivateSwaggerSpecMatchesServedRoutes(t *testing.T) {
 		privateSpecRepoRel, "question private", privateRegenTask, srv.Routes())
 }
 
-func specRoutes(t *testing.T, specFile string) (basePath string, routes []string) {
-	t.Helper()
-
-	raw, err := os.ReadFile(specFile)
-	require.NoError(t, err)
-
-	var spec struct {
-		BasePath string         `json:"basePath"`
-		Paths    map[string]any `json:"paths"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &spec))
-
-	for path, ops := range spec.Paths {
-		operations, ok := ops.(map[string]any)
-		if !ok {
-			continue
-		}
-		for method := range operations {
-			if isHTTPMethod(method) {
-				routes = append(routes, strings.ToUpper(method)+" "+path)
-			}
-		}
-	}
-	slices.Sort(routes)
-
-	return spec.BasePath, routes
-}
-
-func isHTTPMethod(s string) bool {
-	return slices.Contains(
-		[]string{"get", "post", "put", "delete", "patch", "head", "options", "trace"},
-		s)
-}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-
-	_, thisFile, _, ok := runtime.Caller(0)
-	require.True(t, ok, "runtime.Caller failed")
-
-	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(
-		filepath.Dir(thisFile))))))
-	require.FileExists(t, filepath.Join(root, "taskfile.yml"),
-		"repo root resolved from %s looks wrong", thisFile)
-
-	return root
-}
-
 // TestSwagGenTasksReproduceCommittedSpecs runs the swag init command of each
 // swag_gen task from taskfile.yml (from the repository root, with --output
 // redirected to a temp dir) and requires the result to be byte-identical to
@@ -122,7 +71,7 @@ func TestSwagGenTasksReproduceCommittedSpecs(t *testing.T) {
 		t.Skipf("swag is not installed, skipping regeneration check: %v", err)
 	}
 
-	root := repoRoot(t)
+	root := swaggerassert.RepoRoot(t)
 
 	cases := []struct {
 		task     string
@@ -164,8 +113,8 @@ func assertSpecBytesEqual(t *testing.T, committed, generated, task string) {
 		return
 	}
 
-	_, committedRouteList := specRoutes(t, committed)
-	_, generatedRouteList := specRoutes(t, generated)
+	_, committedRouteList := swaggerassert.SpecRoutes(t, committed)
+	_, generatedRouteList := swaggerassert.SpecRoutes(t, generated)
 	t.Fatalf("committed spec %s differs from the output of task %s;\n"+
 		"committed routes:\n  %s\nregenerated routes:\n  %s\n"+
 		"regenerate the spec with `task %s` and commit it (study_platform-2hw)",

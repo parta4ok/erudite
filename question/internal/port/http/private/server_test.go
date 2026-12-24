@@ -16,8 +16,9 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// QHA «Единая таблица кодов ответов»: каждая строка таблицы question даёт свой
-// код и текст словаря; ошибка вне таблицы — 500 internal error.
+// QHA «Единая таблица кодов ответов»: через /passed_topics достижимы только
+// 400 (невалидное тело) и 500 (ошибка вне таблицы); остальные строки таблицы
+// question покрываются тестом public-порта.
 func TestServer_GetPassedStudentsTopics_StatusMap(t *testing.T) {
 	t.Parallel()
 
@@ -32,30 +33,6 @@ func TestServer_GetPassedStudentsTopics_StatusMap(t *testing.T) {
 			err:        errors.Wrap(entities.ErrInvalidParam, "wrap context"),
 			wantStatus: http.StatusBadRequest,
 			wantMsg:    "invalid param",
-		},
-		{
-			name:       "forbidden",
-			err:        errors.Wrap(entities.ErrForbidden, "wrap context"),
-			wantStatus: http.StatusForbidden,
-			wantMsg:    "forbidden",
-		},
-		{
-			name:       "not found",
-			err:        errors.Wrap(entities.ErrNotFound, "wrap context"),
-			wantStatus: http.StatusNotFound,
-			wantMsg:    "not found",
-		},
-		{
-			name:       "invalid state",
-			err:        errors.Wrap(entities.ErrInvalidState, "wrap context"),
-			wantStatus: http.StatusConflict,
-			wantMsg:    "conflict",
-		},
-		{
-			name:       "unprocessable entity",
-			err:        errors.Wrap(entities.ErrUnprocessableEntity, "wrap context"),
-			wantStatus: http.StatusUnprocessableEntity,
-			wantMsg:    "unprocessable entity",
 		},
 		{
 			name:       "outside table",

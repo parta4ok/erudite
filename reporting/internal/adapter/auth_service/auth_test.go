@@ -10,8 +10,12 @@ import (
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
 	authservice "github.com/parta4ok/kvs/reporting/internal/adapter/auth_service"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
+	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -87,9 +91,9 @@ func newAuthServiceUnderFake(t *testing.T, srv authv1.AuthServiceServer) *authse
 	go func() { _ = server.Serve(lis) }()
 	t.Cleanup(server.Stop)
 
-	// При передаче любой опции client.New не подставляет значения по умолчанию:
-	// учётные данные передаются вместе с диалером. passthrough — чтобы gRPC отдал
-	// адрес диалеру, а не DNS-резолверу.
+	// bufconn требует своего диалера; insecure-учётные данные и tracer-интерцептор
+	// client.New подставляет по умолчанию. passthrough — чтобы gRPC отдал адрес
+	// диалеру, а не DNS-резолверу.
 	svc, err := authservice.NewAuthService("passthrough:///"+lis.Addr().String(),
 		authservice.WithDialOptions(
 			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
@@ -144,6 +148,37 @@ func TestAuthService_GetLinkedUsers(t *testing.T) {
 			GroupID:  "group-id",
 		},
 	}, got)
+}
+
+// 50a.5: имя span соответствует вызванному методу, не соседнему. tracer.Start
+// пишет span только при активном tracer.Port; провайдер подменяется in-memory.
+func TestAuthService_GetLinkedUsers_SpanName(t *testing.T) {
+	// Без t.Parallel(): тест подменяет глобальный TracerProvider.
+	port := tracer.NewPort("test", "test", "127.0.0.1:1", true)
+	require.NoError(t, port.Start(context.Background()))
+	t.Cleanup(func() { _ = port.Stop(context.Background()) })
+
+	exporter := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter)))
+
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		linkedUsers: &authv1.LinkedUsersResponse{
+			Recipient: mentorUserInfo,
+			Student:   studentUserInfo,
+		},
+	})
+
+	_, err := svc.GetLinkedUsers(context.Background(), studentUserInfo.GetId())
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(exporter.GetSpans()))
+	for _, span := range exporter.GetSpans() {
+		names = append(names, span.Name)
+	}
+	require.Contains(t, names, "GetLinkedUsers")
+	require.NotContains(t, names, "GetMentorGroups")
 }
 
 // RD «Результат сессии без получателя»: студент без ментора — статус OK

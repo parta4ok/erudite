@@ -2,14 +2,18 @@ package client
 
 import (
 	"context"
-	"fmt"
+	stderrors "errors"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
+	"github.com/pkg/errors"
 )
+
+// ErrConnection — отказ соединения с auth-сервисом (конструктор клиента).
+var ErrConnection = errors.New("auth service connection failure")
 
 type AuthClient struct {
 	conn   *grpc.ClientConn
@@ -17,16 +21,16 @@ type AuthClient struct {
 }
 
 func New(addr string, opts ...grpc.DialOption) (*AuthClient, error) {
-	if len(opts) == 0 {
-		opts = []grpc.DialOption{
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			grpc.WithUnaryInterceptor(tracer.UnaryClientInterceptor()),
-		}
-	}
+	// Умолчания подставляются всегда; опции вызывающего применяются после
+	// и могут их перекрыть.
+	opts = append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(tracer.UnaryClientInterceptor()),
+	}, opts...)
 
 	conn, err := grpc.NewClient(addr, opts...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to dial auth service: %w", err)
+		return nil, errors.Wrapf(stderrors.Join(ErrConnection, err), "failed to dial auth service")
 	}
 
 	client := authv1.NewAuthServiceClient(conn)

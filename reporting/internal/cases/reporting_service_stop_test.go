@@ -14,8 +14,10 @@ import (
 	entitiesTestdata "github.com/parta4ok/kvs/reporting/internal/entities/testdata"
 )
 
-// study_platform-50a.6: задачи, принятые сервисом до Stop(), выполняются до конца —
-// остановка при занятом воркере и непустой очереди не теряет поставленные задачи.
+// RD «Отчёт по пройденным темам дорабатывается при остановке»: «Запрос получен
+// перед остановкой» (звено cases); study_platform-50a.6 — задачи HTTP-пути,
+// принятые до Stop(), выполняются до конца: остановка при занятом воркере
+// и непустой очереди не теряет поставленные задачи.
 func TestReportingService_StopDrainsAcceptedTasks(t *testing.T) {
 	t.Parallel()
 
@@ -31,17 +33,18 @@ func TestReportingService_StopDrainsAcceptedTasks(t *testing.T) {
 
 	release := make(chan struct{})
 
-	linked := &entities.LinkedMentorAndStudent{
-		Mentor:  &entities.User{ID: "mentor-1", Fullname: "Mentor"},
-		Student: &entities.User{ID: "student-1", Fullname: "Student", GroupID: "group-1"},
+	students := []entities.Student{
+		{ID: "student-1", FullName: "Student", Group: entities.Group{ID: "group-1", Title: "Group 1"}},
 	}
-	authClient.EXPECT().GetLinkedUsers(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(context.Context, string) (*entities.LinkedMentorAndStudent, error) {
+	authClient.EXPECT().GetMentorGroups(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, string) ([]entities.Student, error) {
 			<-release
-			return linked, nil
+			return students, nil
 		}).Times(total)
-	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), gomock.Any()).
-		Return("Group 1", nil).Times(total)
+	questionClient.EXPECT().GetPassedStudentsTopics(gomock.Any(), gomock.Any()).
+		Return(map[string][]entities.Topic{}, nil).Times(total)
+	authClient.EXPECT().GetUserByID(gomock.Any(), gomock.Any()).
+		Return(&entities.User{ID: "mentor-1", Fullname: "Mentor"}, nil).Times(total)
 	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).
 		Return([]byte("report"), nil).Times(total)
 
@@ -60,7 +63,7 @@ func TestReportingService_StopDrainsAcceptedTasks(t *testing.T) {
 
 	ctx := context.Background()
 	for range total {
-		require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(t, "student-1")))
+		require.NoError(t, service.GetPassedTopicsByGroups(ctx, "mentor-1"))
 	}
 
 	// Stop при занятом воркере и непустой очереди.
@@ -86,7 +89,7 @@ func TestReportingService_StopDrainsAcceptedTasks(t *testing.T) {
 	}
 }
 
-// Новые задачи после остановки отклоняются: ErrReportingServiceStopped,
+// Новые задачи HTTP-пути после остановки отклоняются: ErrReportingServiceStopped,
 // ни один вызов зависимостей не происходит (моки без ожиданий).
 func TestReportingService_RejectsNewTasksAfterStop(t *testing.T) {
 	t.Parallel()
@@ -106,11 +109,6 @@ func TestReportingService_RejectsNewTasksAfterStop(t *testing.T) {
 
 	require.NoError(t, service.Stop())
 
-	ctx := context.Background()
-
-	err = service.GetPassedTopicsByGroups(ctx, "mentor-1")
-	require.ErrorIs(t, err, entities.ErrReportingServiceStopped)
-
-	err = service.DeliverySessionResult(ctx, newSessionResult(t, "student-1"))
+	err = service.GetPassedTopicsByGroups(context.Background(), "mentor-1")
 	require.ErrorIs(t, err, entities.ErrReportingServiceStopped)
 }

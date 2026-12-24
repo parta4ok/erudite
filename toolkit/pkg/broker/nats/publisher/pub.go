@@ -48,7 +48,23 @@ func (publisher *Publisher) Ready(_ context.Context) error {
 	return nil
 }
 
-func (publisher *Publisher) Publish(ctx context.Context, subject string, message []byte) error {
+// PublishOpt настраивает одно публикуемое сообщение.
+type PublishOpt func(*nats.Msg)
+
+// WithMsgID задаёт заголовок Nats-Msg-Id: сервер отбрасывает повтор ключа
+// в пределах окна дедупа стрима.
+func WithMsgID(id string) PublishOpt {
+	return func(msg *nats.Msg) {
+		if msg.Header == nil {
+			msg.Header = nats.Header{}
+		}
+		msg.Header.Set(nats.MsgIdHdr, id)
+	}
+}
+
+func (publisher *Publisher) Publish(ctx context.Context, subject string, message []byte,
+	opts ...PublishOpt,
+) error {
 	slog.Info("Publisher get event for publish in stream",
 		slog.String("subject", subject),
 		slog.Int("message_size", len(message)))
@@ -67,6 +83,10 @@ func (publisher *Publisher) Publish(ctx context.Context, subject string, message
 	}
 
 	tracer.InjectNATS(ctx, msg)
+
+	for _, opt := range opts {
+		opt(msg)
+	}
 
 	ack, err := publisher.conn.PublishMsg(msg, nats.Context(ctx))
 	if err != nil {

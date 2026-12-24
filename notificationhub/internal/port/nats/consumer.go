@@ -25,14 +25,10 @@ func NewConsumer(service port.MessageService) (*Consumer, error) {
 }
 
 // HandleMessage is passed to toolkit/pkg/port/nats.Port as the fetch handler.
-func (c *Consumer) HandleMessage(msg *nats.Msg) {
+func (c *Consumer) HandleMessage(msg *nats.Msg) error {
 	slog.Info("Received message", slog.String("subject", msg.Subject))
 
-	if err := c.processEvent(msg); err != nil {
-		slog.Error("Failed to process event",
-			slog.String("subject", msg.Subject),
-			slog.String("error", err.Error()))
-	}
+	return c.processEvent(msg)
 }
 
 func (c *Consumer) processEvent(msg *nats.Msg) error {
@@ -60,27 +56,16 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 	ctx := tracer.ExtractNATS(context.Background(), msg)
 
 	if err := c.service.SendMessage(ctx, event); err != nil {
-		if nakErr := msg.Nak(); nakErr != nil {
-			slog.Error("Failed to nak business message",
-				slog.String("subject", msg.Subject),
-				slog.String("error", nakErr.Error()))
-		}
 		return errors.Wrap(err, "send message failure")
-	}
-
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge processed message",
-			slog.String("subject", msg.Subject),
-			slog.String("error", ackErr.Error()))
 	}
 
 	return nil
 }
 
-// skipMessage подтверждает событие без повторной доставки: у потребителя
-// MaxDeliver = -1, повторная доставка неисправимой ошибки не изменит. Причина —
-// ошибка контракта или домена, тело сообщения в журнал не попадает: в
-// report_stream идут отчёты с ФИО и код регистрации.
+// skipMessage регистрирует необрабатываемое событие без повторной доставки:
+// обработчик возвращает nil, подтверждает порт. Причина — ошибка контракта или
+// домена, тело сообщения в журнал не попадает: в report_stream идут отчёты
+// с ФИО и код регистрации.
 func (c *Consumer) skipMessage(msg *nats.Msg, err error) {
 	if errors.Is(err, eventsv1.ErrUnsupportedVersion) {
 		slog.Warn("Skip event with unsupported version",
@@ -90,12 +75,6 @@ func (c *Consumer) skipMessage(msg *nats.Msg, err error) {
 		slog.Error("Skip unprocessable event",
 			slog.String("subject", msg.Subject),
 			slog.String("reason", err.Error()))
-	}
-
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge skipped message",
-			slog.String("subject", msg.Subject),
-			slog.String("error", ackErr.Error()))
 	}
 }
 

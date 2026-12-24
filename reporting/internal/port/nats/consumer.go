@@ -2,13 +2,15 @@ package nats
 
 import (
 	"context"
+	stderrors "errors"
+	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/events/v1"
+	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
@@ -25,14 +27,10 @@ func NewConsumer(service port.Service) (*Consumer, error) {
 	return &Consumer{service: service}, nil
 }
 
-func (c *Consumer) HandleMessage(msg *nats.Msg) {
+func (c *Consumer) HandleMessage(msg *nats.Msg) error {
 	slog.Info("Received message", slog.String("subject", msg.Subject))
 
-	if err := c.processEvent(msg); err != nil {
-		slog.Error("Failed to process event",
-			slog.String("subject", msg.Subject),
-			slog.String("error", err.Error()))
-	}
+	return c.processEvent(msg)
 }
 
 func (c *Consumer) processEvent(msg *nats.Msg) error {
@@ -48,33 +46,58 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 		return nil
 	}
 
-	ctx := tracer.ExtractNATS(context.Background(), msg)
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	if err := c.service.DeliverySessionResult(ctx, &entities.SessionResult{
+	session := &entities.SessionResult{
 		UserID:    sessionCompleted.UserID,
 		Topics:    sessionCompleted.Topics,
 		Questions: questionsFromContract(sessionCompleted.Questions),
 		Answers:   answersFromContract(sessionCompleted.Answers),
 		Status:    entities.SessionStatus(sessionCompleted.Status),
 		Score:     sessionCompleted.Score,
-	}); err != nil {
-		if nakErr := msg.Nak(); nakErr != nil {
-			slog.Error("Failed to nak business message", "error", nakErr.Error())
-		}
-		return errors.Wrap(err, "DeliverySessionResult failure")
 	}
 
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge processed message", "error", ackErr.Error())
+	reportID, err := dedupID(msg)
+	if err != nil {
+		// Недостижимо на практике: порт читает метаданные раньше обработчика.
+		return errors.Wrapf(entities.ErrInternal, "read message metadata, user_id %s", session.UserID)
+	}
+
+	ctx := tracer.ExtractNATS(context.Background(), msg)
+
+	if err := c.service.ProcessSessionResult(ctx, session, reportID); err != nil {
+		return translateError(err, session.UserID)
 	}
 
 	return nil
 }
 
-// skipContractViolation подтверждает событие, нарушающее контракт, без повторной
-// доставки. Причина — ошибка пакета контракта, тело сообщения в журнал не попадает.
+// dedupID строит ключ идемпотентной публикации из метаданных сообщения:
+// стрим, порядковый номер и время публикации. Повторная доставка того же
+// сообщения даёт тот же ключ — второй отчёт не публикуется.
+func dedupID(msg *nats.Msg) (string, error) {
+	md, err := msg.Metadata()
+	if err != nil {
+		return "", err
+	}
+
+	return fmt.Sprintf("%s#%d@%d", md.Stream, md.Sequence.Stream, md.Timestamp.UnixNano()), nil
+}
+
+// translateError готовит ошибку cases для порта: окончательная (IsFinal)
+// соединяется с маркером ErrTerminal — порт подтверждает без повторной
+// доставки, — иная возвращается как есть — порт повторяет. user_id —
+// технический идентификатор: по записи порта видно, чей отчёт не доставлен.
+func translateError(err error, userID string) error {
+	err = errors.Wrapf(err, "ProcessSessionResult failure, user_id %s", userID)
+	if entities.IsFinal(err) {
+		return stderrors.Join(natsport.ErrTerminal, err)
+	}
+
+	return err
+}
+
+// skipContractViolation регистрирует событие, нарушающее контракт, без
+// повторной доставки: обработчик возвращает nil, подтверждает порт. Причина —
+// ошибка пакета контракта, тело сообщения в журнал не попадает.
 func (c *Consumer) skipContractViolation(msg *nats.Msg, err error) {
 	if errors.Is(err, eventsv1.ErrUnsupportedVersion) {
 		slog.Warn("Skip event with unsupported version",
@@ -84,12 +107,6 @@ func (c *Consumer) skipContractViolation(msg *nats.Msg, err error) {
 		slog.Error("Skip event violating the contract",
 			slog.String("subject", msg.Subject),
 			slog.String("reason", err.Error()))
-	}
-
-	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge skipped message",
-			slog.String("subject", msg.Subject),
-			slog.String("error", ackErr.Error()))
 	}
 }
 

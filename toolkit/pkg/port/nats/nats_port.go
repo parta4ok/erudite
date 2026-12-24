@@ -17,22 +17,36 @@ var _ toolkitport.BasePort = (*Port)(nil)
 var (
 	ErrInvalidParam = errors.New("invalid param")
 	ErrInternal     = errors.New("internal error")
+	// ErrTerminal — маркер протокола «порт ↔ обработчик»: ошибка с ним
+	// в цепочке подтверждается без повторной доставки.
+	ErrTerminal = errors.New("terminal error")
 )
 
+// RetryDelays — пауза повторной доставки после неудачной попытки n
+// (RetryDelays[n-1]); после исчерпания списка повторяется последняя.
+// Предела попыток нет: отчёт не теряется при простое зависимости.
+var RetryDelays = []time.Duration{
+	5 * time.Second,
+	30 * time.Second,
+	2 * time.Minute,
+	10 * time.Minute,
+}
+
 const (
-	defaultFetchBatch   = 10
 	defaultFetchTimeout = time.Second
 	fetchRetryPause     = time.Second
 )
 
-type Handler func(msg *nats.Msg)
+// Handler обрабатывает выбранное сообщение; серверу отвечает порт по исходу:
+// nil и ошибка с ErrTerminal подтверждают, иная ошибка переносит доставку
+// на паузу RetryDelays.
+type Handler func(msg *nats.Msg) error
 
 type Config struct {
 	Conn         string
 	Stream       string
 	Durable      string
 	Subject      string
-	FetchBatch   int
 	FetchTimeout time.Duration
 }
 
@@ -45,6 +59,10 @@ type Port struct {
 	// Соединение пишет горутина Start, читают Ready и Stop — доступ через atomic.
 	nc           atomic.Pointer[nats.Conn]
 	subscription *nats.Subscription
+
+	// inflight — токен «обработчик не работает»; Stop ждёт его наличия,
+	// чтобы сообщение, выбранное до отписки, доработало и подтвердилось.
+	inflight chan struct{}
 }
 
 type Option func(*Port)
@@ -78,15 +96,16 @@ func NewPort(cfg Config, opts ...Option) (*Port, error) {
 		return nil, errors.WithMessage(ErrInvalidParam, "durable consumer name not set")
 	}
 
-	if cfg.FetchBatch == 0 {
-		cfg.FetchBatch = defaultFetchBatch
-	}
-
 	if cfg.FetchTimeout == 0 {
 		cfg.FetchTimeout = defaultFetchTimeout
 	}
 
-	p := &Port{cfg: cfg, portType: "nats_consumer"}
+	p := &Port{
+		cfg:      cfg,
+		portType: "nats_consumer",
+		inflight: make(chan struct{}, 1),
+	}
+	p.inflight <- struct{}{}
 
 	for _, opt := range opts {
 		opt(p)
@@ -105,6 +124,12 @@ func (p *Port) Start(ctx context.Context) error {
 		return errors.Wrapf(err, "nats connect failure")
 	}
 	p.nc.Store(nc)
+	// Соединение закрывает Start: Stop лишь отписывается и ждёт обработчик,
+	// подтверждение сообщения, выбранного до отписки, успевает уйти до закрытия.
+	defer func() {
+		nc.Close()
+		p.nc.Store(nil)
+	}()
 
 	js, err := nc.JetStream()
 	if err != nil {
@@ -120,6 +145,10 @@ func (p *Port) Start(ctx context.Context) error {
 
 	slog.Info("nats consumer started", "type", p.portType, "subject", p.cfg.Subject)
 
+	return p.consume(ctx)
+}
+
+func (p *Port) consume(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -127,13 +156,13 @@ func (p *Port) Start(ctx context.Context) error {
 		default:
 		}
 
-		msgs, err := p.subscription.Fetch(p.cfg.FetchBatch, nats.MaxWait(p.cfg.FetchTimeout))
+		msgs, err := p.subscription.Fetch(1, nats.MaxWait(p.cfg.FetchTimeout))
 		if err != nil {
 			if errors.Is(err, nats.ErrTimeout) {
 				continue
 			}
-			if ctx.Err() != nil {
-				return nil //nolint:nilerr //ok - ctx already cancelled, this is a graceful stop
+			if ctx.Err() != nil || errors.Is(err, nats.ErrBadSubscription) {
+				return nil //nolint:nilerr //ok - ctx cancelled or unsubscribed, graceful stop
 			}
 			slog.Error("nats fetch failure", "type", p.portType, "error", err.Error())
 			// Без соединения Fetch падает мгновенно — пауза, чтобы цикл не
@@ -145,9 +174,82 @@ func (p *Port) Start(ctx context.Context) error {
 		}
 
 		for _, msg := range msgs {
-			p.handler(msg)
+			<-p.inflight
+			err := p.handler(msg)
+			p.settle(msg, err)
+			p.inflight <- struct{}{}
 		}
 	}
+}
+
+// delivery — ответ серверу за выбранное сообщение; *nats.Msg реализует.
+type delivery interface {
+	Metadata() (*nats.MsgMetadata, error)
+	Ack(opts ...nats.AckOpt) error
+	NakWithDelay(delay time.Duration, opts ...nats.AckOpt) error
+}
+
+var _ delivery = (*nats.Msg)(nil)
+
+// settle отвечает серверу по исходу обработчика: nil — подтверждение без
+// записи; ошибка с ErrTerminal — подтверждение и Error; иная ошибка —
+// NakWithDelay с паузой retryDelay и Warn.
+func (p *Port) settle(d delivery, err error) {
+	if err == nil {
+		p.ack(d)
+		return
+	}
+
+	attempt := attemptOf(d)
+
+	if errors.Is(err, ErrTerminal) {
+		slog.Error("terminal processing failure",
+			"type", p.portType,
+			"subject", p.cfg.Subject,
+			"reason", err.Error(),
+			"attempt", attempt)
+		p.ack(d)
+		return
+	}
+
+	pause := p.retryDelay(attempt)
+	slog.Warn("message processing failed, retry scheduled",
+		"type", p.portType,
+		"subject", p.cfg.Subject,
+		"reason", err.Error(),
+		"attempt", attempt,
+		"pause", pause)
+	if nakErr := d.NakWithDelay(pause); nakErr != nil {
+		slog.Error("nats nak failure", "type", p.portType, "error", nakErr.Error())
+	}
+}
+
+func (p *Port) ack(d delivery) {
+	if err := d.Ack(); err != nil {
+		slog.Error("nats ack failure", "type", p.portType, "error", err.Error())
+	}
+}
+
+// attemptOf — номер доставки сообщения; ошибка чтения метаданных считается
+// первой попыткой.
+func attemptOf(d delivery) uint64 {
+	md, err := d.Metadata()
+	if err != nil || md == nil {
+		return 1
+	}
+	return md.NumDelivered
+}
+
+// retryDelay — пауза повторной доставки после неудачной попытки attempt;
+// за концом RetryDelays — последняя, попыткам нет предела.
+func (p *Port) retryDelay(attempt uint64) time.Duration {
+	if attempt == 0 {
+		attempt = 1
+	}
+	if attempt > uint64(len(RetryDelays)) {
+		attempt = uint64(len(RetryDelays))
+	}
+	return RetryDelays[attempt-1]
 }
 
 // sleepCtx ждёт d, но при отмене ctx выходит сразу; false — контекст отменён.
@@ -163,16 +265,22 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (p *Port) Stop(_ context.Context) error {
+// Stop отписывается — выборка прекращается сразу, — затем ждёт выхода
+// обработчика не дольше ctx: сообщение, выбранное до отписки, обрабатывается
+// и подтверждается. Соединение закрывает Start на выходе.
+func (p *Port) Stop(ctx context.Context) error {
 	if p.subscription != nil {
 		if err := p.subscription.Unsubscribe(); err != nil {
 			slog.Error("nats unsubscribe failure", "type", p.portType, "error", err.Error())
 		}
 	}
 
-	if nc := p.nc.Load(); nc != nil {
-		nc.Close()
-		p.nc.Store(nil)
+	select {
+	case <-p.inflight:
+		p.inflight <- struct{}{}
+	case <-ctx.Done():
+		// Таймаут остановки: обработчик дорабатывает в Start, сообщение
+		// остаётся неподтверждённым и доставляется повторно после запуска.
 	}
 
 	return nil

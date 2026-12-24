@@ -25,7 +25,7 @@ func TestPort_Ready(t *testing.T) {
 		Stream:  "ready_probe_stream",
 		Durable: "ready_probe_durable",
 		Subject: "ready.probe",
-	}, WithHandler(func(_ *nats.Msg) {}))
+	}, WithHandler(func(_ *nats.Msg) error { return nil }))
 	require.NoError(t, err)
 
 	// До Start соединения нет — NewPort не подключается, инфраструктура не нужна.

@@ -54,6 +54,22 @@ func TestNewProvider_ValidationErrors(t *testing.T) {
 			expectedErr: "secret not set",
 		},
 		{
+			name:        "empty_aud",
+			secret:      []byte("test-secret"),
+			aud:         []string{},
+			iss:         "test-issuer",
+			ttl:         time.Hour,
+			expectedErr: "aud not set",
+		},
+		{
+			name:        "nil_aud",
+			secret:      []byte("test-secret"),
+			aud:         nil,
+			iss:         "test-issuer",
+			ttl:         time.Hour,
+			expectedErr: "aud not set",
+		},
+		{
 			name:        "empty_issuer",
 			secret:      []byte("test-secret"),
 			aud:         []string{"test-audience"},

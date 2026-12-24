@@ -243,6 +243,13 @@ func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 	}
 
 	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		err = errors.Wrapf(entities.ErrInternal, "transaction failure with err: %v", err)
+		slog.Error("transaction failure with err", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+
 	defer func() {
 		if err != nil {
 			if err := tx.Rollback(ctx); err != nil {
@@ -250,13 +257,6 @@ func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 			}
 		}
 	}()
-
-	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "transaction failure with err: %v", err)
-		slog.Error("transaction failure with err", "error", err.Error())
-		span.SetError(err)
-		return err
-	}
 
 	var paramsForCheck = []interface{}{user.ID, user.Username}
 	queryForCheck := `SELECT uid FROM auth.users WHERE uid = $1 OR name = $2 LIMIT 1`

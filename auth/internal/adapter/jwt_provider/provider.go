@@ -27,6 +27,10 @@ func NewProvider(secret []byte, aud []string, iss string, ttl time.Duration) (*P
 		return nil, errors.Wrap(entities.ErrInvalidParam, "secret not set")
 	}
 
+	if len(aud) == 0 {
+		return nil, errors.Wrap(entities.ErrInvalidParam, "aud not set")
+	}
+
 	if iss == "" {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "iss not set")
 	}

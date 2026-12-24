@@ -8,7 +8,7 @@
 - Обработчики: `<svc>/internal/port/` — `http/public`, `http/private` (question), `http/httperr` (question — таблица «ошибка → код» сервиса), `nats` (reporting, notificationhub), `grpc/private` (auth); health — `toolkit/pkg/port/health`, wiring — `<svc>/pkg/application`
 - Сценарии и сущности: `<svc>/internal/cases/` (auth: `command`, `common`), `<svc>/internal/entities/`
 - Адаптеры: `<svc>/internal/adapter/` — `storage/postgres`, `message_broker/nats`, `config`; далее по сервисам: auth — `generator/uuid`, `hasher/bcrypt`, `jwt_provider`, `introspector`; question — `generator/crypto_processing`, `introspector/auth_service`; reporting — `auth_service`, `question_service`, `representer`; notificationhub — `notifier/mail`, `notifier/telegram`
-- DTO: `<svc>/pkg/dto` (кроме notificationhub); миграции: `<svc>/deploy/migrations/postgres` (кроме notificationhub); сервисные docs: `<svc>/docs/`
+- DTO: `<svc>/pkg/dto` (auth, question); миграции: `<svc>/deploy/migrations/postgres` (кроме notificationhub); сервисные docs: `<svc>/docs/`
 
 ## Общие пакеты
 

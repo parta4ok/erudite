@@ -40,7 +40,7 @@ func (p *Publisher) SendEvent(ctx context.Context, event entities.Event) error {
 	slog.Info("Publisher: DynamicRegistrationEvent started")
 
 	// Журнал — только kind: в полезной нагрузке код регистрации и контакты.
-	slog.Info("new event dto", slog.String("kind", event.Kind().String()))
+	slog.Info("new registration event", slog.String("kind", event.Kind().String()))
 
 	env, err := eventsv1.NewEnvelope(eventsv1.DynamicRegistrationStartedEventType,
 		eventsv1.DynamicRegistrationStarted{

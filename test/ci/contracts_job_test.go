@@ -84,3 +84,35 @@ func TestBuildServicesNeedsContracts(t *testing.T) {
 		t.Errorf("%s: job build-services не требует contracts — образы соберутся из генератов, чей дрейф не проверен; добавьте needs: contracts", workflowCI)
 	}
 }
+
+// TestContractsJobVersionsMatchSetupAction: job contracts не вызывает
+// действие setup-environment (его секреты генераторам не нужны) и
+// дублирует из него версии Go и Task. Совпадение проверяется, а не
+// держится на памяти: другая версия Task или Go в одном из двух мест
+// даёт в CI генераты, отличные от тех, что собирают остальные job.
+func TestContractsJobVersionsMatchSetupAction(t *testing.T) {
+	const action = ".github/actions/setup-environment/action.yml"
+	actionContent := read(t, filepath.Join(repoRoot(t), action))
+	scope := jobScope(read(t, filepath.Join(repoRoot(t), workflowCI)), "contracts")
+	if scope == nil {
+		t.Fatalf("%s: нет job contracts", workflowCI)
+	}
+	job := strings.Join(scope, "\n")
+
+	actionTask, jobTask := taskPinRe.FindString(actionContent), taskPinRe.FindString(job)
+	if actionTask == "" || jobTask == "" {
+		t.Fatalf("нет установки Task с закреплённой версией: действие %s — %q, job contracts — %q", action, actionTask, jobTask)
+	}
+	if actionTask != jobTask {
+		t.Errorf("версия Task в job contracts (%s) отличается от действия %s (%s) — правьте оба места", jobTask, action, actionTask)
+	}
+
+	actionGo := regexp.MustCompile(`(?m)^\s*default:\s*"(\d+\.\d+)"`).FindStringSubmatch(actionContent)
+	jobGo := regexp.MustCompile(`(?m)go-version:\s*"(\d+\.\d+)"`).FindStringSubmatch(job)
+	if actionGo == nil || jobGo == nil {
+		t.Fatalf("не найдена версия Go: действие %s — %v, job contracts — %v", action, actionGo, jobGo)
+	}
+	if actionGo[1] != jobGo[1] {
+		t.Errorf("версия Go в job contracts (%s) отличается от действия %s (%s) — правьте оба места", jobGo[1], action, actionGo[1])
+	}
+}

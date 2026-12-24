@@ -18,7 +18,7 @@
 ## Контракты
 
 - gRPC: `api/grpc/v1/` (auth); HTTP: `api/http/v1/<svc>/<public|private>/swagger.json`; события NATS: `toolkit/pkg/events/v1`
-- Генерация: `task contracts:tools` ставит генераторы с закреплёнными версиями; `task grpc:generate`, `task swag_gen`
+- Генерация: `task contracts:tools` ставит генераторы с закреплёнными версиями; `task grpc:generate`, `task swag_gen`; `task contracts:check` — перегенерация и проверка дрейфа `api/` (в CI — job `contracts`)
 
 ## Тесты
 

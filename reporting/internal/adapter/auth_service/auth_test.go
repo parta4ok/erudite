@@ -159,6 +159,8 @@ func TestAuthService_GetLinkedUsers_SpanName(t *testing.T) {
 	t.Cleanup(func() { _ = port.Stop(context.Background()) })
 
 	exporter := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter)))
 
 	svc := newAuthServiceUnderFake(t, &fakeAuthServer{

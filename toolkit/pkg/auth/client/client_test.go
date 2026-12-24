@@ -96,7 +96,7 @@ type errSentinel struct{}
 
 func (errSentinel) Error() string { return "caller interceptor override" }
 
-// rw2: ошибка соединения — sentinel в пакете, причина доступна через Unwrap.
+// rw2: ошибка соединения — sentinel в пакете, ошибка dial — в цепочке ошибок.
 func TestNew_ConnectionError(t *testing.T) {
 	t.Parallel()
 
@@ -104,5 +104,8 @@ func TestNew_ConnectionError(t *testing.T) {
 
 	require.Nil(t, c)
 	require.ErrorIs(t, err, client.ErrConnection)
-	require.Equal(t, client.ErrConnection, errors.Unwrap(errors.Unwrap(err)))
+
+	cause := errors.Unwrap(errors.Unwrap(err))
+	require.NotNil(t, cause)
+	require.NotEqual(t, client.ErrConnection.Error(), cause.Error())
 }

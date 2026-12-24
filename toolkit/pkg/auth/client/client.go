@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	stderrors "errors"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -29,7 +30,7 @@ func New(addr string, opts ...grpc.DialOption) (*AuthClient, error) {
 
 	conn, err := grpc.NewClient(addr, opts...)
 	if err != nil {
-		return nil, errors.Wrapf(ErrConnection, "failed to dial auth service: %v", err)
+		return nil, errors.Wrapf(stderrors.Join(ErrConnection, err), "failed to dial auth service")
 	}
 
 	client := authv1.NewAuthServiceClient(conn)

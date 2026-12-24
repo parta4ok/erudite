@@ -91,8 +91,8 @@ func (s *Server) GetPassedTopics(resp http.ResponseWriter, req *http.Request) {
 
 	mentorID, ok := accessor.Subject(req.Context())
 	if !ok {
-		err := errors.Wrap(entities.ErrInternal, "subject missing in context")
-		slog.Error("subject missing in context", "error", err.Error())
+		err := errors.Wrap(entities.ErrForbidden, "subject missing in token")
+		slog.Error("subject missing in token", "error", err.Error())
 		span.SetError(err)
 		httpx.Error(resp, err, statusMap)
 		return

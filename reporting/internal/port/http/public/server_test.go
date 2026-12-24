@@ -141,8 +141,8 @@ func TestServer_GetPassedTopics_UnknownError(t *testing.T) {
 	require.NotContains(t, rec.Body.String(), "wrap context")
 }
 
-// D1 enforce-ownership: отсутствие субъекта — конфигурационная ошибка
-// (middleware не отработал) — ErrInternal → 500, сервис не вызывается.
+// RHA «Единообразное тело ошибки»: «Обработчик без субъекта токена» —
+// запрос без claims даёт 403, сервис не вызывается.
 func TestServer_GetPassedTopics_SubjectMissing(t *testing.T) {
 	t.Parallel()
 
@@ -158,11 +158,11 @@ func TestServer_GetPassedTopics_SubjectMissing(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.GetPassedTopics(rec, passedTopicsRequest(t, ""))
 
-	requireErrEnvelope(t, rec, http.StatusInternalServerError, "internal error")
+	requireErrEnvelope(t, rec, http.StatusForbidden, "forbidden")
 }
 
 // Пустой субъект в claims: accessor.Subject даёт ok=false — тот же исход
-// 500, мёртвая половина условия mentorID == "" убрана.
+// 403, мёртвая половина условия mentorID == "" убрана.
 func TestServer_GetPassedTopics_EmptySubject(t *testing.T) {
 	t.Parallel()
 
@@ -178,5 +178,5 @@ func TestServer_GetPassedTopics_EmptySubject(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.GetPassedTopics(rec, passedTopicsRequestWithClaims(t, &accessor.Claims{Subject: ""}))
 
-	requireErrEnvelope(t, rec, http.StatusInternalServerError, "internal error")
+	requireErrEnvelope(t, rec, http.StatusForbidden, "forbidden")
 }

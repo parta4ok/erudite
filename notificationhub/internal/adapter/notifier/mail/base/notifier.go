@@ -9,12 +9,16 @@ import (
 	"mime/multipart"
 	"net/smtp"
 	"net/textproto"
+	"strings"
 
 	"github.com/parta4ok/kvs/notificationhub/internal/cases"
 	"github.com/parta4ok/kvs/notificationhub/internal/entities"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
+
+// sendMail — точка подмены отправки в тестах.
+var sendMail = smtp.SendMail
 
 var (
 	_ cases.Notifier = (*MailNotifier)(nil)
@@ -111,7 +115,7 @@ func (m *MailNotifier) Notify(ctx context.Context, message entities.Event) error
 		return err
 	}
 
-	err = smtp.SendMail(
+	err = sendMail(
 		fmt.Sprintf("%s:%s", m.host, m.basePort),
 		auth,
 		m.baseMail,
@@ -119,7 +123,8 @@ func (m *MailNotifier) Notify(ctx context.Context, message entities.Event) error
 		body,
 	)
 	if err != nil {
-		err := errors.Wrapf(entities.ErrInternal, "failed to send email: %v", err)
+		err := errors.Wrapf(entities.ErrInternal,
+			"failed to send email: %s", maskRecipient(err.Error(), email.String()))
 		slog.Error("failed to send email", "error", err.Error())
 		span.SetError(err)
 		if next := m.Next(); next != nil {
@@ -177,6 +182,13 @@ func (m *MailNotifier) createEmailWithAttachment(message entities.Event, recipie
 
 	writer.Close() //nolint:errcheck //ok
 	return buffer.Bytes(), nil
+}
+
+// maskRecipient прячет адрес получателя в тексте ошибки smtp: ответ сервера
+// повторяет RCPT TO:<адрес>, а текст ошибки попадает в журнал
+// (docs/adr/event-contract.md, раздел 3). Вызывается при addr != "".
+func maskRecipient(text, addr string) string {
+	return strings.ReplaceAll(text, addr, "***")
 }
 
 func (m *MailNotifier) processErr(failureArg string) (*MailNotifier, error) {

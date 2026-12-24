@@ -61,6 +61,13 @@ func (a *AuthService) Introspect(ctx context.Context, req *authv1.IntrospectRequ
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	if res == nil {
+		err := errors.Wrap(entities.ErrInternal, "command result is nil")
+		slog.Error("command result is nil", "error", err.Error())
+		span.SetError(err)
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
 	userClaims, ok := res.Payload.(*entities.UserClaims)
 	if !ok {
 		err := errors.Wrap(entities.ErrInternal, "assert claims failure")
@@ -97,7 +104,14 @@ func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.GetLinkedU
 		return nil, commandStatus(err)
 	}
 
-	if res != nil && !res.Success {
+	if res == nil {
+		err := errors.Wrap(entities.ErrInternal, "command result is nil")
+		slog.Error("command result is nil", "error", err.Error())
+		span.SetError(err)
+		return nil, commandStatus(err)
+	}
+
+	if !res.Success {
 		err := errors.Wrap(entities.ErrInternal, "get user command exec failure")
 		slog.Error("get user command exec failure", "error", err.Error())
 		span.SetError(err)
@@ -153,6 +167,13 @@ func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.GetMentor
 		return nil, commandStatus(err)
 	}
 
+	if res == nil {
+		err := errors.Wrap(entities.ErrInternal, "command result is nil")
+		slog.Error("command result is nil", "error", err.Error())
+		span.SetError(err)
+		return nil, commandStatus(err)
+	}
+
 	groups, ok := res.Payload.([]*entities.Group)
 	if !ok {
 		err := errors.Wrap(entities.ErrInternal, "cast command result failure")
@@ -199,6 +220,13 @@ func (a *AuthService) GetUserByID(ctx context.Context, req *authv1.GetUserByIDRe
 		return nil, commandStatus(err)
 	}
 
+	if res == nil {
+		err := errors.Wrap(entities.ErrInternal, "command result is nil")
+		slog.Error("command result is nil", "error", err.Error())
+		span.SetError(err)
+		return nil, commandStatus(err)
+	}
+
 	user, ok := res.Payload.(*entities.User)
 	if !ok {
 		err := errors.Wrap(entities.ErrInternal, "cast command result failure")
@@ -231,6 +259,13 @@ func (a *AuthService) GetGroupTitleByID(ctx context.Context, req *authv1.GetGrou
 	if err != nil {
 		err = errors.Wrap(err, "GetGroupTitleByIDCommand execution failed")
 		slog.Error("GetGroupTitleByIDCommand execution failed", "error", err.Error())
+		span.SetError(err)
+		return nil, commandStatus(err)
+	}
+
+	if res == nil {
+		err := errors.Wrap(entities.ErrInternal, "command result is nil")
+		slog.Error("command result is nil", "error", err.Error())
 		span.SetError(err)
 		return nil, commandStatus(err)
 	}

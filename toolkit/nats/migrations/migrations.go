@@ -52,6 +52,7 @@ type StreamMigration struct {
 	Subjects     []string
 	MaxAge       time.Duration
 	Storage      nats.StorageType
+	Duplicates   time.Duration
 }
 
 func NewStreamMigration(id, name string, streamName string, subjects []string) *StreamMigration {
@@ -76,6 +77,7 @@ func (m *StreamMigration) Apply(ctx context.Context, js nats.JetStreamContext) e
 	config.Subjects = m.Subjects
 	config.MaxAge = m.MaxAge
 	config.Storage = m.Storage
+	config.Duplicates = m.Duplicates
 
 	_, err := js.StreamInfo(config.Name)
 	if err != nil {

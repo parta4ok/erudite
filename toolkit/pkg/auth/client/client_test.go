@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 
@@ -94,3 +95,14 @@ func TestNew_OptionOverridesDefault(t *testing.T) {
 type errSentinel struct{}
 
 func (errSentinel) Error() string { return "caller interceptor override" }
+
+// rw2: ошибка соединения — sentinel в пакете, причина доступна через Unwrap.
+func TestNew_ConnectionError(t *testing.T) {
+	t.Parallel()
+
+	c, err := client.New("%zz") // некорректный target — детерминированный отказ dial
+
+	require.Nil(t, c)
+	require.ErrorIs(t, err, client.ErrConnection)
+	require.Equal(t, client.ErrConnection, errors.Unwrap(errors.Unwrap(err)))
+}

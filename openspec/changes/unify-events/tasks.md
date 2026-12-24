@@ -25,7 +25,7 @@
 
 ## 2. question — результат сессии
 
-- [ ] 2.1 (engineer) Домен, хранение и HTTP: результат сессии — статус, баллы и списки (D5, пункты 3–5)
+- [x] 2.1 (engineer) Домен, хранение и HTTP: результат сессии — статус, баллы и списки (D5, пункты 3–5)
   - Результат: сессия даёт `SessionResult{Status, Score, Questions, Answers}`; в outbox лежит конверт `SessionCompleted`; ответ сессии в HTTP прежний.
   - Домен (`question/internal/entities`): `SessionResult` — `Status` (`passed | failed | expired`), `Score`, `Questions{QuestionID, Subject}`, `Answers{QuestionID, Selections}`, метод `GradeText()` (`"%.2f percents"`, `"session expired"`) — вместо `IsSuccess`, `IsExpire`, `Grade` и map с текстовым ключом. `CompletedSessionState` считает статус (`expired`; иначе `passed` при `Score ≥ DefaultBorderResult`) и `Score` (для `expired` — 0), заполняет списки и сортирует по числовому `question_id` (не разбирающийся как число — нуль). Ответ на вопрос вне сессии: для неистёкшей сессии — `ErrInvalidParam`, для истёкшей — не ошибка и в `Answers` не попадает.
   - Хранение (`storage.go:286-287`, `:894-938`): `is_passed = (status == passed)`, `comment` — `GradeText()`; `NewEnvelope(SessionCompletedEventType, payload)` → `Marshal` → `kvs.outbox.payload`; метка `SessionResultEvent` не меняется; миграций нет.
@@ -37,7 +37,7 @@
 
 ## 3. reporting — отчёт по сессии
 
-- [ ] 3.1 (engineer) Потребитель, домен и отчёт по спискам (D5, пункты 6–7)
+- [x] 3.1 (engineer) Потребитель, домен и отчёт по спискам (D5, пункты 6–7)
   - Результат: consumer читает конверт `SessionCompleted`; отчёт строится по спискам события; отчёты по истёкшей сессии и по сессии без единого ответа формируются.
   - Домен (`reporting/internal/entities/session_result.go`): списки `Questions{QuestionID, Subject}`, `Answers{QuestionID, Selections}` вместо map с текстовым ключом; `Status`, `Score` вместо `IsExpire`, `IsSuccess`, `Resume`; `NewSessionResult` допускает пустой `Answers`, отклоняет пустой `Questions` и `status` вне перечисления; `SetMessageType()` ставит `report.session_result` без ФИО, `Kind()` остаётся `report.<kind>`.
   - Cases (`reporting_service.go:258-268`): вызов `NewSessionResult` под новую сигнатуру. HTML (`session_result_to_html_strategy.go:65-104`): по списку `Questions` в порядке события, ответ ищется по `question_id`, без ответа — «Ответ не дан»; статус, цвет и резюме — из `Status`/`Score`.
@@ -49,7 +49,7 @@
 
 ## 4. notificationhub — уведомления
 
-- [ ] 4.1 (engineer) Потребитель и имя вложения (D5, пункт 8)
+- [x] 4.1 (engineer) Потребитель и имя вложения (D5, пункт 8)
   - Результат: hub читает конверты `ReportReady` и `DynamicRegistrationStarted`; имя вложения считает один метод домена.
   - Домен (`notificationhub/internal/entities`): константы `ReportFinishedSession` — `session_result`, `ReportPassedTopics` — `passed_topics`, `ReportShortPassword` — `report.short_password` (`message.go:3-7`); `NewNormalEvent` проверяет `kind` по локальным константам вместо префиксов (`normal_event.go:26-28`) — `events/v1` не импортируется (depguard); `(*NormalEvent).FileName()` — `<kind>.<format>`, в интерфейсе `Event` (`message.go:12-17`).
   - Нотификаторы: имя вложения — `FileName()` (`base/notifier.go:163`, `telegram/notifier.go:72`); `contacts`, MIME-тип и тема без изменений.
@@ -59,7 +59,7 @@
 
 ## 5. Издатели и удаление общего DTO
 
-- [ ] 5.1 (engineer) Издатели на контракте, чистка дублей (D5, пункты 9–10)
+- [x] 5.1 (engineer) Издатели на контракте, чистка дублей (D5, пункты 9–10)
   - Результат: оба издателя кодируют `events/v1`; общий DTO без версии и четыре мёртвые копии удалены.
   - Издатель reporting (`reporting/internal/adapter/message_broker/nats/publisher.go`): `ReportReady{kind, format: html, content, recipient{id, contacts}}`; `kind` — `event.Kind()` без префикса `report.`; субъект `report.<kind>`; `contacts` как хранятся; журнал — только `kind`. Издатель auth (`auth/internal/adapter/message_broker/nats/publisher.go:37-42`): `DynamicRegistrationStarted{content, recipient}`; журнал не меняется (`:44`).
   - Шов: адаптеры принимают интерфейс `{Publish(ctx, subject, []byte) error}` вместо `*publisher.Publisher` — эквивалентная замена.

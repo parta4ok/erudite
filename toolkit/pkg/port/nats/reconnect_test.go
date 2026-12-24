@@ -83,7 +83,10 @@ func TestReconnect_PortRecoversAfterOutage(t *testing.T) {
 		Durable: durable,
 		Subject: subject,
 	},
-		WithHandler(func(msg *nats.Msg) { messages <- string(msg.Data) }),
+		WithHandler(func(msg *nats.Msg) error {
+			messages <- string(msg.Data)
+			return nil
+		}),
 		WithConnOptions(
 			nats.ReconnectWait(reconnectWait),
 			nats.ReconnectJitter(0, 0)))

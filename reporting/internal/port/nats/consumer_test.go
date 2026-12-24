@@ -111,6 +111,23 @@ func TestConsumer_HandleMessage_DecodesContractEvent(t *testing.T) {
 	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: sessionCompletedData(t)})
 }
 
+// D2: ошибка сервиса возвращается порту — повторами отвечает порт; свою запись
+// об ошибке сервиса потребитель не пишет.
+func TestConsumer_HandleMessage_ServiceErrorReturned(t *testing.T) {
+	logs := captureLogs(t)
+	consumer, svc := newConsumer(t)
+
+	svc.EXPECT().ProcessSessionResult(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(entities.ErrInternal)
+
+	err := consumer.HandleMessage(
+		&natsDriver.Msg{Subject: testSubject, Data: sessionCompletedData(t)})
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotContains(t, logs.String(), "Failed to process event",
+		"consumer must not log service errors")
+}
+
 // EC «Строка outbox без версии»: событие, записанное до контракта, —
 // подтверждение с предупреждением, сервис не вызан, тело в журнал не попадает.
 func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {

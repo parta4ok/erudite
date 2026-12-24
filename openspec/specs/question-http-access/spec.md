@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change unify-rights-vocabulary. Update Purpose after archive.
+Определяет доступ к HTTP-API question: базовые эндпоинты доступны любому аутентифицированному пользователю от имени субъекта токена, завершение сессии — только её владельцу, права берутся из единого словаря toolkit. Закрепляет дневной лимит сессий с правом `unlimited_sessions`, единое тело ошибок с таблицей кодов и внутренний эндпоинт `passed_topics` для reporting.
 
 ## Requirements
 

@@ -166,6 +166,39 @@ func TestSignInCommand_Exec_EmptyUsername(t *testing.T) {
 	require.Nil(t, res)
 }
 
+// 50a.1: неверный пароль при err == nil от IsHash — сообщение ошибки не несёт
+// артефакт форматирования nil («<nil>»).
+func TestSignInCommand_Exec_WrongPasswordMessage(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	provider := testdata.NewMockJWTProvider(ctrl)
+	hasher := testdata.NewMockHasher(ctrl)
+
+	name := "testname"
+	password := "testpassword"
+	user := &entities.User{
+		ID:           "testID",
+		Username:     name,
+		PasswordHash: "testpasswordhash",
+		Rights:       []string{},
+		Contacts:     map[string]string{},
+	}
+
+	storage.EXPECT().GetUserByUsername(gomock.Any(), name).Return(user, nil)
+	hasher.EXPECT().IsHash(gomock.Any(), password, user.PasswordHash).Return(false, nil)
+
+	command := command.NewSignInCommand(storage, provider, hasher, name, password)
+
+	res, err := command.Exec(context.TODO())
+	require.ErrorIs(t, err, entities.ErrInvalidPassword)
+	require.Nil(t, res)
+	require.Equal(t, "approvePassword failure: invalid password", err.Error())
+}
+
 func setGetUserByUsername(ctx context.Context, t *testing.T, s *testdata.MockStorage, name string, user *entities.User, err error) {
 	t.Helper()
 

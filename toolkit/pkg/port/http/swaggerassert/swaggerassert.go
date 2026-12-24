@@ -30,7 +30,7 @@ func AssertSpecMatchesServedRoutes(
 ) {
 	t.Helper()
 
-	basePath, committed := specRoutes(t, filepath.Join(repoRoot(t), specFile))
+	basePath, committed := SpecRoutes(t, filepath.Join(RepoRoot(t), specFile))
 	served := servedRoutes(t, basePath, portRoutes)
 
 	require.Equal(t, served, committed,
@@ -52,7 +52,9 @@ func servedRoutes(t *testing.T, basePath string, portRoutes []httpport.Route) []
 	return routes
 }
 
-func specRoutes(t *testing.T, specFile string) (basePath string, routes []string) {
+// SpecRoutes parses the swagger spec file and returns its basePath and the
+// sorted list of "METHOD /path" routes the spec declares.
+func SpecRoutes(t *testing.T, specFile string) (basePath string, routes []string) {
 	t.Helper()
 
 	// #nosec G304 -- test-support code: the path comes from in-repo test callers.
@@ -87,9 +89,9 @@ func isHTTPMethod(s string) bool {
 		s)
 }
 
-// repoRoot resolves the repository root from this file's location
+// RepoRoot resolves the repository root from this file's location
 // (<root>/toolkit/pkg/port/http/swaggerassert).
-func repoRoot(t *testing.T) string {
+func RepoRoot(t *testing.T) string {
 	t.Helper()
 
 	_, thisFile, _, ok := runtime.Caller(0)

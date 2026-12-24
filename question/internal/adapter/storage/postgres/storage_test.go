@@ -101,14 +101,13 @@ func TestStorage_GetSession(t *testing.T) {
 	require.NoError(t, err)
 
 	restoredActiveSession, err := db.GetSessionBySessionID(ctx, session.GetSessionID())
+	require.NoError(t, err)
 	require.Equal(t, restoredActiveSession.GetStatus(), entities.ActiveState)
 	compareSession(t, session, restoredActiveSession)
 
 	userAnswers := make([]*entities.UserAnswer, 0, len(questions))
 	for _, q := range questions {
-		answer, err := entities.NewUserAnswer(q.ID(), []string{q.Variants()[1]})
-		require.NoError(t, err)
-		userAnswers = append(userAnswers, answer)
+		userAnswers = append(userAnswers, mustAnswer(t, q))
 	}
 
 	err = restoredActiveSession.SetUserAnswer(userAnswers)

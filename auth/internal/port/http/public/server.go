@@ -184,7 +184,6 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -275,7 +274,6 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -427,7 +425,6 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -503,7 +500,6 @@ func (s *Server) AddGroup(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -595,7 +591,6 @@ func (s *Server) GetMentorGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -668,7 +663,6 @@ func (s *Server) GetAllUsers(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }
@@ -751,7 +745,6 @@ func (s *Server) GetAllGroups(resp http.ResponseWriter, req *http.Request) {
 		err := errors.Wrapf(entities.ErrInternal, "write data to response failure: %v", err)
 		slog.Error("write data to response failure", "error", err.Error())
 		span.SetError(err)
-		httpx.Error(resp, err, statusMap)
 		return
 	}
 }

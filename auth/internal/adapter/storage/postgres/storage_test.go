@@ -757,6 +757,33 @@ func TestStorage_GetAllUsers(t *testing.T) {
 	require.True(t, userIDs[user2.ID])
 }
 
+// Begin returns an error and a nil transaction when the DB is unreachable;
+// StoreUser must wrap it into ErrInternal instead of dereferencing nil tx.
+func TestStorage_StoreUser_BeginFailure(t *testing.T) {
+	t.Parallel()
+
+	db, err := postgres.NewStorage(
+		"postgres://user:pass@127.0.0.1:1/auth?sslmode=disable&connect_timeout=1",
+	)
+	require.NoError(t, err)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	user := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{"read"},
+		Contacts:     map[string]string{"email": "user@test.com"},
+	}
+
+	err = db.StoreUser(ctx, user)
+	require.ErrorIs(t, err, entities.ErrInternal)
+}
+
 func TestStorage_GetAllGroups(t *testing.T) {
 	t.Parallel()
 

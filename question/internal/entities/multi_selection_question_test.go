@@ -71,6 +71,27 @@ func TestMultiSelectionQuestion_IsAnswerCorrect_PartialCorrect(t *testing.T) {
 	require.False(t, result)
 }
 
+// study_platform-cu5: сортировка внутри IsAnswerCorrect не должна менять
+// порядок элементов в срезах вопроса и ответа.
+func TestMultiSelectionQuestion_IsAnswerCorrect_DoesNotMutateInputs(t *testing.T) {
+	t.Parallel()
+
+	correctAnswers := []string{"c", "a", "b"}
+	selections := []string{"b", "c", "a"}
+
+	question := entities.NewMultiSelectionQuestion("1", "topic", "subject",
+		[]string{"a", "b", "c"}, correctAnswers)
+
+	userAnswer, err := entities.NewUserAnswer(question.ID(), selections)
+	require.NoError(t, err)
+
+	require.True(t, question.IsAnswerCorrect(userAnswer))
+
+	require.Equal(t, []string{"c", "a", "b"}, correctAnswers)
+	require.Equal(t, []string{"b", "c", "a"}, selections)
+	require.Equal(t, []string{"b", "c", "a"}, userAnswer.GetSelections())
+}
+
 func TestMultiSelectionQuestion_IsAnswerCorrect_ExtraAnswers(t *testing.T) {
 	t.Parallel()
 

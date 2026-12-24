@@ -53,10 +53,10 @@ func (q *MultiSelectionQuestion) IsAnswerCorrect(ans *UserAnswer) bool {
 		return false
 	}
 
-	correct := sort.StringSlice(q.correctAnswers)
+	correct := sort.StringSlice(slices.Clone(q.correctAnswers))
 	correct.Sort()
 
-	user := sort.StringSlice(ans.answer)
+	user := sort.StringSlice(slices.Clone(ans.answer))
 	user.Sort()
 
 	return slices.Equal(correct, user)

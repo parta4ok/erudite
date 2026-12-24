@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change enforce-ownership. Update Purpose after archive.
+Определяет доступ к HTTP-API reporting: отчёт по пройденным темам запрашивает ментор — субъект токена — с правом `get_report`; отчёт формируется асинхронно (202) и доставляется через notificationhub, при переполненной очереди задач отвечается 503. Ошибки несут единое тело `{"status_code", "err_msg"}`.
 
 ## Requirements
 

@@ -85,7 +85,7 @@ sequenceDiagram
     participant InitState
     participant ActiveState
 
-    Client->>+Server: POST /kvs/v1/{user_id}/start_session
+    Client->>+Server: POST /kvs/v1/start_session
     Server->>+SessionService: CreateSession(ctx, userID, topics)
     SessionService->>+Storage: GetQuestions(ctx, topics)
     Storage-->>-SessionService: []Question
@@ -117,7 +117,7 @@ sequenceDiagram
     participant ActiveState
     participant CompletedState
 
-    Client->>+Server: POST /kvs/v1/{user_id}/{session_id}/complete_session
+    Client->>+Server: POST /kvs/v1/{session_id}/complete_session
     Server->>+SessionService: CompleteSession(ctx, sessionID, userAnswers)
     SessionService->>+Storage: GetSessionBySessionID(ctx, sessionID)
     Storage-->>-SessionService: Session instance
@@ -182,7 +182,7 @@ graph TB
     
     %% DTOs
     subgraph "Data Transfer Objects"
-        DTOs[SessionDTO<br/>SessionResultDTO<br/>UserAnswersListDTO<br/>ErrorDTO]
+        DTOs[SessionDTO<br/>SessionResultDTO<br/>UserAnswersListDTO<br/>httpx.ErrorResponse]
     end
     
     %% Connections

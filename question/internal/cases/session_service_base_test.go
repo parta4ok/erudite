@@ -2,6 +2,8 @@ package cases_test
 
 import (
 	"context"
+	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,9 @@ import (
 	entitiesTestdata "github.com/parta4ok/kvs/question/internal/entities/testdata"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/mock/gomock"
 )
 
@@ -769,4 +774,178 @@ func setGetPassedTopics(ctx context.Context, t *testing.T, storage *testdata.Moc
 	t.Helper()
 
 	storage.EXPECT().GetPassedUserTopics(ctx, students).Return(passedTopics, err)
+}
+
+// captureHandler собирает записи slog для проверки текста журнала.
+type captureHandler struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, r.Clone())
+	return nil
+}
+
+func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *captureHandler) WithGroup(string) slog.Handler      { return h }
+
+func (h *captureHandler) errorMessages() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	msgs := make([]string, 0, len(h.records))
+	for _, r := range h.records {
+		if r.Level >= slog.LevelError {
+			msgs = append(msgs, r.Message)
+		}
+	}
+	return msgs
+}
+
+// Подмена логгера — только в непараллельном тесте: параллельные тести
+// пакета продолжены после завершения последовательных.
+func setLogCapture(t *testing.T) *captureHandler {
+	t.Helper()
+
+	h := &captureHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	return h
+}
+
+// 50a.1: ошибка SetQuestions фиксируется в span, как в остальных ветках
+// CreateSession.
+func TestSessionServiceBase_CreateSession_SetQuestionsErrorSpan(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	generator.EXPECT().GenerateID().Return("123")
+	sessionStorage.EXPECT().IsDailySessionLimitReached(gomock.Any(), "1",
+		[]string{"Go"}, 1).Return(false, nil)
+	storage.EXPECT().GetQuestions(gomock.Any(), []string{"Go"}).Return(
+		[]entities.Question{}, nil)
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	recorder := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(recorder))
+	ctx, span := tp.Tracer("test").Start(context.Background(), "CreateSessionTestSpan")
+
+	_, _, err = service.CreateSession(ctx, "1", []string{"Go"}, 1)
+	span.End()
+
+	require.ErrorIs(t, err, entities.ErrUnprocessableEntity)
+
+	spans := recorder.GetSpans()
+	require.Len(t, spans, 1)
+	require.Equal(t, codes.Error, spans[0].Status.Code)
+	require.Contains(t, spans[0].Status.Description,
+		"questions for selected topics not changed")
+}
+
+// 50a.1: текст журнала соответствует операции — StoreSession, не SetQuestions.
+func TestSessionServiceBase_CreateSession_StoreSessionErrorLog(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	generator.EXPECT().GenerateID().Return("123")
+	sessionStorage.EXPECT().IsDailySessionLimitReached(gomock.Any(), "1",
+		[]string{"Go"}, 1).Return(false, nil)
+	mockQuestion := entitiesTestdata.NewMockQuestion(ctrl)
+	mockQuestion.EXPECT().ID().Return("1").AnyTimes()
+	storage.EXPECT().GetQuestions(gomock.Any(), []string{"Go"}).Return(
+		[]entities.Question{mockQuestion}, nil)
+	storage.EXPECT().StoreSession(gomock.Any(), gomock.Any()).Return(
+		errors.New("store error"))
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	logs := setLogCapture(t)
+
+	_, _, err = service.CreateSession(context.Background(), "1", []string{"Go"}, 1)
+	require.Error(t, err)
+
+	require.Equal(t, []string{"StoreSession"}, logs.errorMessages())
+}
+
+// 50a.1: текст журнала соответствует операции — SetUserAnswer,
+// не GetSessionBySessionID.
+func TestSessionServiceBase_CompleteSession_SetUserAnswerErrorLog(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	mockState := entitiesTestdata.NewMockSessionState(ctrl)
+	session := entities.NewSessionWithCustomState("123", "1", []string{"Go"}, mockState)
+
+	storage.EXPECT().GetSessionBySessionID(gomock.Any(), "123").Return(session, nil)
+	mockState.EXPECT().SetUserAnswer([]*entities.UserAnswer{}).Return(
+		errors.New("invalid answers"))
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	logs := setLogCapture(t)
+
+	result, err := service.CompleteSession(context.Background(), "123", "1",
+		[]*entities.UserAnswer{})
+	require.Error(t, err)
+	require.Nil(t, result)
+
+	require.Equal(t, []string{"SetUserAnswer"}, logs.errorMessages())
+}
+
+// 50a.26: текст журнала соответствует операции — StoreSession,
+// не GetSessionResult.
+func TestSessionServiceBase_CompleteSession_StoreSessionErrorLog(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	storage := testdata.NewMockStorage(ctrl)
+	sessionStorage := entitiesTestdata.NewMockSessionStorage(ctrl)
+	generator := entitiesTestdata.NewMockIDGenerator(ctrl)
+
+	mockState := entitiesTestdata.NewMockSessionState(ctrl)
+	session := entities.NewSessionWithCustomState("123", "1", []string{"Go"}, mockState)
+
+	storage.EXPECT().GetSessionBySessionID(gomock.Any(), "123").Return(session, nil)
+	mockState.EXPECT().SetUserAnswer([]*entities.UserAnswer{}).Return(nil)
+	mockState.EXPECT().GetSessionResult().Return(&entities.SessionResult{
+		Status: entities.StatusPassed,
+		Score:  100,
+	}, nil)
+	storage.EXPECT().StoreSession(gomock.Any(), session).Return(
+		errors.New("store error"))
+
+	service, err := cases.NewSessionServiceBase(storage, sessionStorage, generator)
+	require.NoError(t, err)
+
+	logs := setLogCapture(t)
+
+	result, err := service.CompleteSession(context.Background(), "123", "1",
+		[]*entities.UserAnswer{})
+	require.Error(t, err)
+	require.Nil(t, result)
+
+	require.Equal(t, []string{"StoreSession"}, logs.errorMessages())
 }

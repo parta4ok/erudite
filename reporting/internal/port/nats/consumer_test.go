@@ -206,8 +206,10 @@ func TestConsumer_HandleMessage_PassesDedupKeyFromMetadata(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Ошибка чтения метаданных — временная (ErrInternal, без ErrTerminal):
-// на практике недостижима, порт читает метаданные раньше обработчика.
+// Ошибка чтения метаданных — временная (ErrInternal, без ErrTerminal);
+// причина сохраняется в цепочке (errors.Is) — требование «Ошибка адаптера
+// хранит sentinel-ошибку и причину». На практике недостижима: порт читает
+// метаданные раньше обработчика.
 func TestConsumer_HandleMessage_MetadataErrorIsTemporary(t *testing.T) {
 	consumer, _ := newConsumer(t)
 
@@ -216,6 +218,7 @@ func TestConsumer_HandleMessage_MetadataErrorIsTemporary(t *testing.T) {
 	err := consumer.HandleMessage(msg)
 
 	require.ErrorIs(t, err, entities.ErrInternal)
+	require.ErrorIs(t, err, natsDriver.ErrMsgNoReply)
 	require.NotErrorIs(t, err, natsport.ErrTerminal)
 	require.Contains(t, err.Error(), "user_id student-1")
 }

@@ -74,7 +74,7 @@ func (p *Publisher) ReportEvent(ctx context.Context, event entities.Event) error
 		return err
 	}
 
-	pubOpts := make([]publisher.PublishOpt, 0, 1)
+	var pubOpts []publisher.PublishOpt
 	if id := event.DedupID(); id != "" {
 		pubOpts = append(pubOpts, publisher.WithMsgID(id))
 	}

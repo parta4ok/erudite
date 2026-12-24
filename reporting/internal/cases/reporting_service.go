@@ -105,8 +105,9 @@ func (service *ReportingService) errorHandlerStart() {
 	}
 }
 
-// runTask изолирует панику задачи от воркера: паника превращается в ошибку,
-// которая уходит в общий канал ошибок, и цикл воркера продолжается.
+// runTask изолирует панику задачи: паника превращается в ошибку. У воркера
+// она уходит в общий канал ошибок, и цикл продолжается; в ProcessSessionResult
+// возвращается вызывающему.
 func (service *ReportingService) runTask(task func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {

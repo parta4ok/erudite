@@ -156,7 +156,7 @@ func TestPort_TemporaryErrorRetriedAfterFirstPause(t *testing.T) {
 
 	require.Equal(t, uint64(1), first.num)
 	require.Equal(t, uint64(2), second.num)
-	require.GreaterOrEqual(t, second.at.Sub(first.at), RetryDelays[0],
+	require.GreaterOrEqual(t, second.at.Sub(first.at), retryDelays[0],
 		"redelivery must not come earlier than the first pause")
 
 	require.Eventually(t, func() bool {
@@ -220,14 +220,13 @@ func TestPort_TerminalErrorAckedWithoutRedelivery(t *testing.T) {
 // (AckWait 1 с, пауза 3 с). Уточнение к Risks (сервер 2.11.7, source
 // server/consumer.go processNak): Nak с задержкой НЕ освобождает слот
 // немедленно — сообщение остаётся в ожидании всю паузу; слот освобождается
-// по истечении паузы вместе с готовностью повторной доставки. Расхождение
-// с design.md отправлено оркестратору.
+// по истечении паузы вместе с готовностью повторной доставки.
 func TestPort_NakDelayLongerThanAckWaitHeldByServer(t *testing.T) {
 	// Пауза порта подменяется на 3 с — чтобы пауза длиннее AckWait проверялась
 	// за секунды; сама политика пауз — таблица unit-теста.
-	prevDelays := RetryDelays
-	RetryDelays = []time.Duration{3 * time.Second}
-	t.Cleanup(func() { RetryDelays = prevDelays })
+	prevDelays := retryDelays
+	retryDelays = []time.Duration{3 * time.Second}
+	t.Cleanup(func() { retryDelays = prevDelays })
 
 	env := newL1Env(t, time.Second)
 
@@ -422,4 +421,23 @@ func TestPort_StopTimeoutLeavesMessageUnackedAndRedelivered(t *testing.T) {
 
 	cancel()
 	awaitStartErr(t, startErr)
+}
+
+// Остановка после закрытия соединения (Start вышел) не пишет ложный Error
+// отписки: Unsubscribe по закрытому соединению возвращает ErrConnectionClosed —
+// это не ошибка остановки.
+func TestPort_StopAfterConnectionClosedNoUnsubscribeErrorLog(t *testing.T) {
+	logs := captureLogs(t)
+	env := newL1Env(t, 0)
+
+	p, cancel, startErr := env.startPort(t, func(*nats.Msg) error { return nil })
+	t.Cleanup(func() { _ = p.Stop(context.Background()) })
+	t.Cleanup(cancel)
+
+	cancel()
+	awaitStartErr(t, startErr) // Start вышел — соединение закрыто
+
+	require.NoError(t, p.Stop(context.Background()))
+	require.False(t, logContains(logs.String(), "level=ERROR", "nats unsubscribe failure"),
+		"unsubscribe on closed connection must not be logged as error")
 }

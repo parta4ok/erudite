@@ -163,7 +163,7 @@ func loadMigrations(runner *migrations.MigrationRunner) {
 	reportStream.MaxAge = 7 * 24 * time.Hour
 	reportStream.Storage = nats.FileStorage
 	// окно дедупа равно сроку хранения: повтор ключа отбрасывается, пока живо событие сессии
-	reportStream.Duplicates = 7 * 24 * time.Hour
+	reportStream.Duplicates = reportStream.MaxAge
 	runner.AddMigration(reportStream)
 
 	reportConsumer := migrations.NewConsumerMigration(

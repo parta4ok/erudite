@@ -196,7 +196,7 @@ func TestPort_Settle_MetadataFailureTreatedAsFirstAttempt(t *testing.T) {
 
 	require.Equal(t, 0, d.acks)
 	require.Equal(t, 1, d.naks)
-	require.Equal(t, RetryDelays[0], d.nakDelay)
+	require.Equal(t, retryDelays[0], d.nakDelay)
 	require.True(t, logContains(logs.String(), "level=WARN", "settle.test", "auth unavailable"),
 		"expected Warn record with reason")
 }

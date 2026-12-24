@@ -205,7 +205,8 @@ func TestReportingService_ProcessSessionResult_GroupNotFound(t *testing.T) {
 }
 
 // RD «Окончательные исходы события»: «Событие невалидно по домену» —
-// событие без тем отвергается конструктором домена, исход окончательный.
+// событие с темами и пустым списком вопросов отвергается конструктором
+// домена, исход окончательный.
 func TestReportingService_ProcessSessionResult_EventInvalidByDomain(t *testing.T) {
 	service, authClient, _, _ := newSessionService(t)
 
@@ -217,8 +218,7 @@ func TestReportingService_ProcessSessionResult_EventInvalidByDomain(t *testing.T
 		UserID:     studentID,
 		UserName:   "Student Name",
 		GroupTitle: "Group 1",
-		Questions:  []entities.Question{{QuestionID: "1", Subject: "question1"}},
-		Answers:    []entities.Answer{{QuestionID: "1", Selections: []string{"answer1"}}},
+		Topics:     []string{"topic1"},
 		Status:     entities.SessionStatusPassed,
 		Score:      85,
 	}

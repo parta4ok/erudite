@@ -22,10 +22,10 @@ var (
 	ErrTerminal = errors.New("terminal error")
 )
 
-// RetryDelays — пауза повторной доставки после неудачной попытки n
-// (RetryDelays[n-1]); после исчерпания списка повторяется последняя.
+// retryDelays — пауза повторной доставки после неудачной попытки n
+// (retryDelays[n-1]); после исчерпания списка повторяется последняя.
 // Предела попыток нет: отчёт не теряется при простое зависимости.
-var RetryDelays = []time.Duration{
+var retryDelays = []time.Duration{
 	5 * time.Second,
 	30 * time.Second,
 	2 * time.Minute,
@@ -39,7 +39,7 @@ const (
 
 // Handler обрабатывает выбранное сообщение; серверу отвечает порт по исходу:
 // nil и ошибка с ErrTerminal подтверждают, иная ошибка переносит доставку
-// на паузу RetryDelays.
+// на паузу retryDelays.
 type Handler func(msg *nats.Msg) error
 
 type Config struct {
@@ -241,15 +241,15 @@ func attemptOf(d delivery) uint64 {
 }
 
 // retryDelay — пауза повторной доставки после неудачной попытки attempt;
-// за концом RetryDelays — последняя, попыткам нет предела.
+// за концом retryDelays — последняя, попыткам нет предела.
 func (p *Port) retryDelay(attempt uint64) time.Duration {
 	if attempt == 0 {
 		attempt = 1
 	}
-	if attempt > uint64(len(RetryDelays)) {
-		attempt = uint64(len(RetryDelays))
+	if attempt > uint64(len(retryDelays)) {
+		attempt = uint64(len(retryDelays))
 	}
-	return RetryDelays[attempt-1]
+	return retryDelays[attempt-1]
 }
 
 // sleepCtx ждёт d, но при отмене ctx выходит сразу; false — контекст отменён.
@@ -270,7 +270,9 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // и подтверждается. Соединение закрывает Start на выходе.
 func (p *Port) Stop(ctx context.Context) error {
 	if p.subscription != nil {
-		if err := p.subscription.Unsubscribe(); err != nil {
+		// Отписка по закрытому соединению — не ошибка остановки: соединение
+		// закрывает Start на выходе, выборки по нему уже нет.
+		if err := p.subscription.Unsubscribe(); err != nil && !errors.Is(err, nats.ErrConnectionClosed) {
 			slog.Error("nats unsubscribe failure", "type", p.portType, "error", err.Error())
 		}
 	}
@@ -279,8 +281,9 @@ func (p *Port) Stop(ctx context.Context) error {
 	case <-p.inflight:
 		p.inflight <- struct{}{}
 	case <-ctx.Done():
-		// Таймаут остановки: обработчик дорабатывает в Start, сообщение
-		// остаётся неподтверждённым и доставляется повторно после запуска.
+		// Таймаут остановки: обработчик дорабатывает в Start (RunAndAwait ждёт
+		// его возврата) и успевает подтвердить сообщение; повторная доставка
+		// после запуска — только если процесс завершился, не дождавшись обработчика.
 	}
 
 	return nil

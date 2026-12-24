@@ -58,7 +58,8 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 	reportID, err := dedupID(msg)
 	if err != nil {
 		// Недостижимо на практике: порт читает метаданные раньше обработчика.
-		return errors.Wrapf(entities.ErrInternal, "read message metadata, user_id %s", session.UserID)
+		return errors.Wrapf(stderrors.Join(entities.ErrInternal, err),
+			"read message metadata, user_id %s", session.UserID)
 	}
 
 	ctx := tracer.ExtractNATS(context.Background(), msg)

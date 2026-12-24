@@ -19,7 +19,7 @@ import (
 	"github.com/parta4ok/kvs/question/internal/entities"
 	"github.com/parta4ok/kvs/question/internal/entities/event"
 	"github.com/parta4ok/kvs/question/pkg/dto"
-	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
+	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 )
 
@@ -284,7 +284,7 @@ func (s *Storage) StoreSession(ctx context.Context, session *entities.Session) e
 		}
 
 		parameters = append(parameters, questionsIDs, startedAt, answersListJSON, isExpired,
-			sessionResult.IsSuccess, sessionResult.Grade)
+			sessionResult.Status == entities.StatusPassed, sessionResult.GradeText())
 
 	default:
 		err := errors.Wrapf(entities.ErrInvalidState, "session has invalid state: %s", sessionStatus)
@@ -905,27 +905,39 @@ func (s *Storage) storeSessionResultEvent(ctx context.Context, tx pgx.Tx, sessio
 		return pgconn.CommandTag{}, err
 	}
 
-	payloadData, err := json.Marshal(natsDTO.SessionResultDTO{
-		UserID:      session.GetUserID(),
-		Topics:      session.GetTopics(),
-		Questions:   sessionResult.Questions,
-		UserAnswers: sessionResult.UserAnswers,
-		IsExpire:    sessionResult.IsExpire,
-		IsSuccess:   sessionResult.IsSuccess,
-		Grade:       sessionResult.Grade,
+	// Конверт собирает адаптер: домен не знает межсервисный контракт (depguard).
+	questions := make([]eventsv1.Question, 0, len(sessionResult.Questions))
+	for _, question := range sessionResult.Questions {
+		questions = append(questions, eventsv1.Question{
+			QuestionID: question.QuestionID,
+			Subject:    question.Subject,
+		})
+	}
+	answers := make([]eventsv1.Answer, 0, len(sessionResult.Answers))
+	for _, answer := range sessionResult.Answers {
+		answers = append(answers, eventsv1.Answer{
+			QuestionID: answer.QuestionID,
+			Selections: answer.Selections,
+		})
+	}
+
+	env, err := eventsv1.NewEnvelope(eventsv1.SessionCompletedEventType, eventsv1.SessionCompleted{
+		UserID:    session.GetUserID(),
+		Topics:    session.GetTopics(),
+		Questions: questions,
+		Answers:   answers,
+		Status:    string(sessionResult.Status),
+		Score:     sessionResult.Score,
 	})
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "marshalling failed with err: %v", err)
+		err := errors.Wrapf(entities.ErrInternal, "marshalling failed with err: %v", err)
 		slog.Error("marshalling failed", "error", err.Error())
 		return pgconn.CommandTag{}, err
 	}
 
-	data, err := json.Marshal(natsDTO.EventDTO{
-		EventType: event.SessionCompleteEventType.String(),
-		Payload:   payloadData,
-	})
+	data, err := eventsv1.Marshal(env)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "marshalling failed with err: %v", err)
+		err := errors.Wrapf(entities.ErrInternal, "marshalling failed with err: %v", err)
 		slog.Error("marshalling failed", "error", err.Error())
 		return pgconn.CommandTag{}, err
 	}

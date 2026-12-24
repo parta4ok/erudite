@@ -2,13 +2,12 @@ package nats
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
+	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 
 	"github.com/pkg/errors"
@@ -16,13 +15,19 @@ import (
 
 var (
 	_ common.MessageBroker = (*Publisher)(nil)
+	_ messagePublisher     = (*publisher.Publisher)(nil)
 )
 
-type Publisher struct {
-	pub *publisher.Publisher
+// messagePublisher — шов для тестов: адаптеру достаточно публиковать байты на субъект.
+type messagePublisher interface {
+	Publish(ctx context.Context, subject string, message []byte) error
 }
 
-func NewPublisher(pub *publisher.Publisher) (*Publisher, error) {
+type Publisher struct {
+	pub messagePublisher
+}
+
+func NewPublisher(pub messagePublisher) (*Publisher, error) {
 	return &Publisher{
 		pub: pub,
 	}, nil
@@ -34,16 +39,17 @@ func (p *Publisher) SendEvent(ctx context.Context, event entities.Event) error {
 
 	slog.Info("Publisher: DynamicRegistrationEvent started")
 
-	eventDTO := natsDTO.DynamicRegistrationEventDTO{
-		Kind:      event.Kind().String(),
-		Format:    "text",
-		Payload:   event.Payload(),
-		Recipient: natsDTO.DynamicUserDTO(*event.Recipient()),
-	}
+	// Журнал — только kind: в полезной нагрузке код регистрации и контакты.
+	slog.Info("new registration event", slog.String("kind", event.Kind().String()))
 
-	slog.Info("new event dto", slog.String("kind", eventDTO.Kind))
-
-	message, err := json.Marshal(eventDTO)
+	env, err := eventsv1.NewEnvelope(eventsv1.DynamicRegistrationStartedEventType,
+		eventsv1.DynamicRegistrationStarted{
+			Content: string(event.Payload()),
+			Recipient: eventsv1.Recipient{
+				ID:       event.Recipient().UserID,
+				Contacts: event.Recipient().Contacts,
+			},
+		})
 	if err != nil {
 		err = errors.Wrapf(entities.ErrInternal, "failed to marshal payload: %v", err)
 		slog.Error("failed to marshal payload", "error", err.Error())
@@ -51,7 +57,15 @@ func (p *Publisher) SendEvent(ctx context.Context, event entities.Event) error {
 		return err
 	}
 
-	if err = p.pub.Publish(ctx, event.Kind().String(), message); err != nil {
+	message, err := eventsv1.Marshal(env)
+	if err != nil {
+		err = errors.Wrapf(entities.ErrInternal, "failed to marshal payload: %v", err)
+		slog.Error("failed to marshal payload", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+
+	if err = p.pub.Publish(ctx, eventsv1.ReportShortPasswordSubject, message); err != nil {
 		if errors.Is(err, publisher.ErrInternal) {
 			err = errors.Wrapf(entities.ErrInternal, "publish failure: %v", err)
 		}

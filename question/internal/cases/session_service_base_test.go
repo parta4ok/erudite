@@ -415,8 +415,8 @@ func TestSessionServiceBase_CompleteSession(t *testing.T) {
 				session := entities.NewSessionWithCustomState("123", "1", []string{"Go"}, mockState)
 
 				expectedResult := &entities.SessionResult{
-					IsSuccess: true,
-					Grade:     "100%",
+					Status: entities.StatusPassed,
+					Score:  100,
 				}
 
 				storage.EXPECT().GetSessionBySessionID(gomock.Any(), "123").Return(session,
@@ -428,10 +428,10 @@ func TestSessionServiceBase_CompleteSession(t *testing.T) {
 				return storage, sessionStorage, generator
 			},
 			expectedResult: &entities.SessionResult{
-				IsSuccess: true,
-				Grade:     "100%",
-				UserID:    "1",
-				Topics:    []string{"Go"},
+				Status: entities.StatusPassed,
+				Score:  100,
+				UserID: "1",
+				Topics: []string{"Go"},
 			},
 			expectedError: "",
 		},
@@ -490,8 +490,8 @@ func TestSessionServiceBase_CompleteSession(t *testing.T) {
 				mockState := entitiesTestdata.NewMockSessionState(ctrl)
 				session := entities.NewSessionWithCustomState("123", "1", []string{"Go"}, mockState)
 				expectedResult := &entities.SessionResult{
-					IsSuccess: true,
-					Grade:     "100%",
+					Status: entities.StatusPassed,
+					Score:  100,
 				}
 
 				storage.EXPECT().GetSessionBySessionID(gomock.Any(), "123").Return(session,

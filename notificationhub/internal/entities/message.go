@@ -1,8 +1,10 @@
 package entities
 
+// Значения констант равны контрактным kind (toolkit/pkg/events/v1); свои
+// константы — потому что entities не импортирует toolkit (depguard).
 const (
-	ReportFinishedSession = MessageType("report.session_result")
-	ReportPassedTopics    = MessageType("report.passed_topics")
+	ReportFinishedSession = MessageType("session_result")
+	ReportPassedTopics    = MessageType("passed_topics")
 	ReportShortPassword   = MessageType("report.short_password")
 )
 
@@ -14,6 +16,7 @@ type Event interface {
 	Format() Format
 	Payload() []byte
 	GetRecipient() *User
+	FileName() string
 }
 
 func (m MessageType) String() string {

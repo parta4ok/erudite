@@ -132,9 +132,9 @@ sequenceDiagram
     
     alt Session not expired
         CompletedState->>CompletedState: Calculate results
-        CompletedState-->>Session: SessionResult{IsSuccess, Grade}
+        CompletedState-->>Session: SessionResult{Status, Score}
     else Session expired
-        CompletedState-->>Session: SessionResult{false, "session expired"}
+        CompletedState-->>Session: SessionResult{Status, Score}
     end
     
     Session-->>-SessionService: SessionResult

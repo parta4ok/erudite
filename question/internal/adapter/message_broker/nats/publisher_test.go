@@ -4,7 +4,6 @@ package nats_test
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 	"time"
@@ -13,8 +12,8 @@ import (
 	natsDriver "github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/question/internal/adapter/message_broker/nats"
 	"github.com/parta4ok/kvs/question/internal/entities/event"
-	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
+	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,6 +25,8 @@ var (
 	natsUrl = os.Getenv("TEST_NATS_CONN")
 )
 
+// Издатель публикует байты outbox как есть: конверт собирается контрактом events/v1
+// и на принимающей стороне читается им же.
 func TestPublisher_Publish(t *testing.T) {
 	t.Parallel()
 
@@ -50,20 +51,27 @@ func TestPublisher_Publish(t *testing.T) {
 
 	require.NoError(t, nc.Flush())
 
-	sessionResultDTO := natsDTO.SessionResultDTO{
-		UserID:      uuid.NewString(),
-		Topics:      []string{uuid.NewString(), uuid.NewString()},
-		Questions:   map[string][]string{uuid.NewString(): {uuid.NewString(), uuid.NewString()}},
-		UserAnswers: map[string][]string{uuid.NewString(): {uuid.NewString(), uuid.NewString()}},
-		IsExpire:    false,
-		IsSuccess:   true,
-		Grade:       "85%",
+	sent := eventsv1.SessionCompleted{
+		UserID: uuid.NewString(),
+		Topics: []string{uuid.NewString(), uuid.NewString()},
+		Questions: []eventsv1.Question{
+			{QuestionID: "2", Subject: uuid.NewString()},
+			{QuestionID: "10", Subject: uuid.NewString()},
+		},
+		Answers: []eventsv1.Answer{
+			{QuestionID: "2", Selections: []string{uuid.NewString()}},
+		},
+		Status: eventsv1.StatusPassed,
+		Score:  75,
 	}
 
-	payload, err := json.Marshal(sessionResultDTO)
+	env, err := eventsv1.NewEnvelope(eventsv1.SessionCompletedEventType, sent)
 	require.NoError(t, err)
 
-	sessionEvent, err := event.NewSessionCompleteEvent(payload)
+	data, err := eventsv1.Marshal(env)
+	require.NoError(t, err)
+
+	sessionEvent, err := event.NewSessionCompleteEvent(data)
 	require.NoError(t, err)
 
 	err = natsStream.Publish(ctx, sessionEvent)
@@ -71,17 +79,13 @@ func TestPublisher_Publish(t *testing.T) {
 
 	select {
 	case recv := <-msgCh:
-		var receivedDTO natsDTO.SessionResultDTO
-		err := json.Unmarshal(recv, &receivedDTO)
+		recvEnv, err := eventsv1.Unmarshal(recv)
 		require.NoError(t, err)
+		require.Equal(t, eventsv1.SessionCompletedEventType, recvEnv.EventType)
 
-		require.Equal(t, sessionResultDTO.UserID, receivedDTO.UserID)
-		require.Equal(t, sessionResultDTO.Topics, receivedDTO.Topics)
-		require.Equal(t, sessionResultDTO.Questions, receivedDTO.Questions)
-		require.Equal(t, sessionResultDTO.UserAnswers, receivedDTO.UserAnswers)
-		require.Equal(t, sessionResultDTO.IsExpire, receivedDTO.IsExpire)
-		require.Equal(t, sessionResultDTO.IsSuccess, receivedDTO.IsSuccess)
-		require.Equal(t, sessionResultDTO.Grade, receivedDTO.Grade)
+		recvCompleted, err := recvEnv.SessionCompleted()
+		require.NoError(t, err)
+		require.Equal(t, sent, *recvCompleted)
 	case <-ctx.Done():
 		t.Errorf("message not received")
 	}

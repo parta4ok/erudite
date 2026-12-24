@@ -17,6 +17,7 @@ import (
 	"github.com/parta4ok/kvs/question/internal/entities"
 	"github.com/parta4ok/kvs/question/internal/entities/event"
 	"github.com/parta4ok/kvs/question/internal/entities/testdata"
+	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -507,4 +508,82 @@ func TestStorage_MarkEventAsPublished_Commit(t *testing.T) {
 	err = db.QueryRow(ctx, `SELECT published FROM kvs.outbox WHERE id = $1`, id).Scan(&published)
 	require.NoError(t, err)
 	require.True(t, published)
+}
+
+// D5-5: строка outbox — готовое сообщение контракта events/v1, метка SessionResultEvent
+// не меняется. Полезная нагрузка равна результату домена сессии.
+func TestStorage_StoreSession_OutboxEventContract(t *testing.T) {
+	db := makeDB(t, postgres.WithQuestionsLimit(3))
+	defer db.Close()
+
+	ctx := context.TODO()
+	userID := fmt.Sprintf("usr_%d", time.Now().UnixNano())
+	topics := []string{"Базы данных"}
+
+	questions, err := db.GetQuestions(ctx, topics)
+	require.NoError(t, err)
+	require.NotEmpty(t, questions)
+
+	questionsMap := make(map[string]entities.Question, len(questions))
+	for _, q := range questions {
+		questionsMap[q.ID()] = q
+	}
+
+	session, err := entities.NewSession(userID, topics, cryptoprocessing.NewUint64Generator(), db)
+	require.NoError(t, err)
+	require.NoError(t, session.SetQuestions(questionsMap, time.Minute*10))
+
+	answers := make([]*entities.UserAnswer, 0, len(questions))
+	for _, q := range questions {
+		answer, err := entities.NewUserAnswer(q.ID(), mustCorrectAnswer(t, q))
+		require.NoError(t, err)
+		answers = append(answers, answer)
+	}
+	require.NoError(t, session.SetUserAnswer(answers))
+	require.Equal(t, entities.CompletedState, session.GetStatus())
+
+	result, err := session.GetSessionResult()
+	require.NoError(t, err)
+
+	require.NoError(t, db.StoreSession(ctx, session))
+
+	pool, err := pgxpool.New(ctx, cstr)
+	require.NoError(t, err)
+	defer pool.Close()
+
+	var (
+		label   string
+		payload []byte
+	)
+	err = pool.QueryRow(ctx, `
+		SELECT type, payload FROM kvs.outbox
+		WHERE type = $1 AND payload#>>'{payload,user_id}' = $2
+		ORDER BY id DESC LIMIT 1`,
+		event.SessionCompleteEventType.String(), userID).Scan(&label, &payload)
+	require.NoError(t, err)
+	require.Equal(t, event.SessionCompleteEventType.String(), label)
+
+	env, err := eventsv1.Unmarshal(payload)
+	require.NoError(t, err)
+	require.Equal(t, eventsv1.SessionCompletedEventType, env.EventType)
+
+	completed, err := env.SessionCompleted()
+	require.NoError(t, err)
+
+	require.Equal(t, userID, completed.UserID)
+	require.Equal(t, topics, completed.Topics)
+	require.Equal(t, eventsv1.StatusPassed, completed.Status)
+	require.Equal(t, 100.0, completed.Score)
+
+	require.Len(t, completed.Questions, len(result.Questions))
+	for i, question := range result.Questions {
+		require.Equal(t, question.QuestionID, completed.Questions[i].QuestionID)
+		require.Equal(t, question.Subject, completed.Questions[i].Subject)
+	}
+
+	require.Len(t, completed.Answers, len(result.Answers))
+	for i, answer := range result.Answers {
+		require.Equal(t, answer.QuestionID, completed.Answers[i].QuestionID)
+		require.Equal(t, answer.Selections, completed.Answers[i].Selections)
+	}
 }

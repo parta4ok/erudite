@@ -2,19 +2,14 @@ package nats
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 
 	"github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/notificationhub/internal/entities"
 	port "github.com/parta4ok/kvs/notificationhub/internal/port"
-	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
+	"github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
-)
-
-const (
-	SessionResultEvent = "SessionResultEvent"
 )
 
 type Consumer struct {
@@ -34,58 +29,105 @@ func (c *Consumer) HandleMessage(msg *nats.Msg) {
 	slog.Info("Received message", slog.String("subject", msg.Subject))
 
 	if err := c.processEvent(msg); err != nil {
-		slog.Error("Failed to process event", "error", err.Error())
+		slog.Error("Failed to process event",
+			slog.String("subject", msg.Subject),
+			slog.String("error", err.Error()))
 	}
 }
 
 func (c *Consumer) processEvent(msg *nats.Msg) error {
+	env, err := eventsv1.Unmarshal(msg.Data)
+	if err != nil {
+		c.skipMessage(msg, err)
+		return nil
+	}
+
+	var event entities.Event
+	switch env.EventType {
+	case eventsv1.ReportReadyEventType:
+		event, err = reportReadyEvent(env)
+	case eventsv1.DynamicRegistrationStartedEventType:
+		event, err = dynamicRegistrationEvent(env)
+	default:
+		err = errors.Wrapf(eventsv1.ErrEventTypeMismatch,
+			"event_type %q is not handled by notificationhub", env.EventType)
+	}
+	if err != nil {
+		c.skipMessage(msg, err)
+		return nil
+	}
+
 	ctx := tracer.ExtractNATS(context.Background(), msg)
-
-	var reportEventDTO natsDTO.ReportEventDTO
-	if err := json.Unmarshal(msg.Data, &reportEventDTO); err != nil {
-		if ackErr := msg.Ack(); ackErr != nil {
-			slog.Error("Failed to acknowledge malformed message", "error", ackErr.Error())
-		}
-		return errors.Wrapf(entities.ErrInternal, "failed to unmarshal session event: %v", err)
-	}
-
-	recipient, err := entities.NewUser(
-		reportEventDTO.Recipient.ID,
-		reportEventDTO.Recipient.Contacts,
-	)
-	if err != nil {
-		if ackErr := msg.Ack(); ackErr != nil {
-			slog.Error("Failed to acknowledge malformed message", "error", ackErr.Error())
-		}
-		slog.Error("new user", "error", err.Error())
-		return err
-	}
-
-	event, err := entities.NewNormalEvent(
-		reportEventDTO.Kind,
-		reportEventDTO.Format,
-		reportEventDTO.Payload,
-		recipient,
-	)
-	if err != nil {
-		if ackErr := msg.Ack(); ackErr != nil {
-			slog.Error("Failed to acknowledge malformed message", "error", ackErr.Error())
-		}
-		slog.Error("new normal event", "error", err.Error())
-		return err
-	}
 
 	if err := c.service.SendMessage(ctx, event); err != nil {
 		if nakErr := msg.Nak(); nakErr != nil {
-			slog.Error("Failed to nak business message", "error", nakErr.Error())
+			slog.Error("Failed to nak business message",
+				slog.String("subject", msg.Subject),
+				slog.String("error", nakErr.Error()))
 		}
-		slog.Error("send message", "error", err.Error())
-		return err
+		return errors.Wrap(err, "send message failure")
 	}
 
 	if ackErr := msg.Ack(); ackErr != nil {
-		slog.Error("Failed to acknowledge processed message", "error", ackErr.Error())
+		slog.Error("Failed to acknowledge processed message",
+			slog.String("subject", msg.Subject),
+			slog.String("error", ackErr.Error()))
 	}
 
 	return nil
+}
+
+// skipMessage подтверждает событие без повторной доставки: у потребителя
+// MaxDeliver = -1, повторная доставка неисправимой ошибки не изменит. Причина —
+// ошибка контракта или домена, тело сообщения в журнал не попадает: в
+// report_stream идут отчёты с ФИО и код регистрации.
+func (c *Consumer) skipMessage(msg *nats.Msg, err error) {
+	if errors.Is(err, eventsv1.ErrUnsupportedVersion) {
+		slog.Warn("Skip event with unsupported version",
+			slog.String("subject", msg.Subject),
+			slog.String("reason", err.Error()))
+	} else {
+		slog.Error("Skip unprocessable event",
+			slog.String("subject", msg.Subject),
+			slog.String("reason", err.Error()))
+	}
+
+	if ackErr := msg.Ack(); ackErr != nil {
+		slog.Error("Failed to acknowledge skipped message",
+			slog.String("subject", msg.Subject),
+			slog.String("error", ackErr.Error()))
+	}
+}
+
+func reportReadyEvent(env eventsv1.Envelope) (entities.Event, error) {
+	report, err := env.ReportReady()
+	if err != nil {
+		return nil, err
+	}
+
+	recipient, err := entities.NewUser(report.Recipient.ID, report.Recipient.Contacts)
+	if err != nil {
+		return nil, err
+	}
+
+	return entities.NewNormalEvent(report.Kind, report.Format, []byte(report.Content), recipient)
+}
+
+func dynamicRegistrationEvent(env eventsv1.Envelope) (entities.Event, error) {
+	registration, err := env.DynamicRegistrationStarted()
+	if err != nil {
+		return nil, err
+	}
+
+	recipient, err := entities.NewUser(registration.Recipient.ID, registration.Recipient.Contacts)
+	if err != nil {
+		return nil, err
+	}
+
+	return entities.NewNormalEvent(
+		entities.ReportShortPassword.String(),
+		"text",
+		[]byte(registration.Content),
+		recipient,
+	)
 }

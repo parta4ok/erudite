@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/pkg/errors"
@@ -79,14 +80,43 @@ func NewSessionWithCustomState(sessionID string, userID string, topics []string,
 	}
 }
 
+// Статус результата сессии: значение совпадает с полем status события на проводе.
+type SessionStatus string
+
+const (
+	StatusPassed  SessionStatus = "passed"
+	StatusFailed  SessionStatus = "failed"
+	StatusExpired SessionStatus = "expired"
+)
+
+// ResultQuestion — элемент списка вопросов результата: ключ question_id, не текст
+// (тексты вопросов в сессии могут повторяться).
+type ResultQuestion struct {
+	QuestionID string
+	Subject    string
+}
+
+// ResultAnswer — отправленный пользователем ответ; часть вопросов может остаться без ответа.
+type ResultAnswer struct {
+	QuestionID string
+	Selections []string
+}
+
 type SessionResult struct {
-	UserID      string
-	Topics      []string
-	Questions   map[string][]string
-	UserAnswers map[string][]string
-	IsExpire    bool
-	IsSuccess   bool
-	Grade       string
+	UserID    string
+	Topics    []string
+	Questions []ResultQuestion
+	Answers   []ResultAnswer
+	Status    SessionStatus
+	Score     float64
+}
+
+// GradeText — прежний текст результата: его ждут колонка comment и HTTP-поле grade.
+func (r *SessionResult) GradeText() string {
+	if r.Status == StatusExpired {
+		return "session expired"
+	}
+	return fmt.Sprintf("%.2f percents", r.Score)
 }
 
 func (s *Session) GetSessionID() string {

@@ -34,6 +34,6 @@
 - reporting: `SessionResult` домена, cases (конструктор результата), потребитель NATS, издатель NATS, HTML-стратегия отчёта по сессии; удаляются `reporting/pkg/dto/session_result_dto.go` и `reporting/pkg/dto/report_event_dto.go`.
 - notificationhub: потребитель NATS, `NormalEvent`, оба нотификатора (имя вложения); удаляется `notificationhub/pkg/dto/event_dto.go` — каталог целиком.
 - auth: издатель NATS (`auth/internal/adapter/message_broker/nats`).
-- Документация: `docs/question/docs.md`, `question/docs/DIAGRAMS.md`; новый ADR — `docs/adr/event-contract.md`.
+- Документация: `docs/question/docs.md`, `question/docs/DIAGRAMS.md`, карта кода `.agents/CODE-MAP.md`; новый ADR — `docs/adr/event-contract.md` (в нём — порядок выкладки четырёх сервисов).
 - Не меняются: HTTP-контракты и ошибки HTTP (часть 1), gRPC auth (часть 2), CI и `AGENTS.md` (часть 4); субъекты и фильтры стримов NATS, миграций стримов и базы нет; `pkg/application` всех сервисов; правила импортов и `.golangci.yml`; `go.mod` (новых зависимостей нет).
 - Фронтенд (отдельный репозиторий): не затронут — ответ сессии в HTTP прежний; меняется только обмен сервисов между собой.

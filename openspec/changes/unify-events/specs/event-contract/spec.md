@@ -32,7 +32,7 @@
 
 ### Requirement: Событие завершения сессии
 
-`SessionCompleted` (subject `sessions.result`) SHALL нести `user_id`, `topics`, `questions` (список `{question_id, subject, variants}`), `answers` (список `{question_id, selections}`), `status` (`passed | failed | expired`) и `score` — долю верных ответов в процентах (0–100). Вопросы и ответы SHALL ключироваться `question_id`, а не текстом: `questions` содержит все вопросы сессии, `answers` — только отправленные пользователем, вплоть до пустого списка.
+`SessionCompleted` (subject `sessions.result`) SHALL нести `user_id`, `topics`, `questions` (список `{question_id, subject}`), `answers` (список `{question_id, selections}`), `status` (`passed | failed | expired`) и `score` — долю верных ответов в процентах (0–100). Вопросы и ответы SHALL ключироваться `question_id`, а не текстом: `questions` содержит все вопросы сессии, `answers` — только отправленные пользователем ответы на вопросы из `questions`, вплоть до пустого списка.
 
 #### Scenario: Одинаковые тексты вопросов
 
@@ -48,6 +48,11 @@
 
 - **WHEN** пользователь завершает сессию, не отправив ни одного ответа
 - **THEN** событие несёт пустой список `answers` и полный `questions`
+
+#### Scenario: Ответ на вопрос вне сессии
+
+- **WHEN** истёкшая сессия завершена, и среди сохранённых ответов есть ответ на вопрос, которого нет среди вопросов сессии
+- **THEN** событие публикуется, а в `answers` входят только ответы на вопросы из `questions`
 
 ### Requirement: Порядок списков события
 

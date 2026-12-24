@@ -12,11 +12,17 @@ import (
 	"github.com/parta4ok/kvs/reporting/internal/port/nats"
 	"github.com/parta4ok/kvs/reporting/internal/port/testdata"
 	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
+	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
 const testSubject = "sessions.result"
+
+// testAckReply — ack-субъект JetStream старого формата: метаданные сообщения
+// читаются из него (стрим SESSION_STREAM, номер 42, время публикации).
+const testAckReply = "$JS.ACK.SESSION_STREAM.session-consumer.1.42.7.1735046400000000000.0"
 
 // captureLogs: consumer пишет через slog по умолчанию — перехватываем записи
 // в буфер, после теста возвращаем прежний логгер. Тесты с перехватом не
@@ -87,6 +93,19 @@ func sessionCompletedData(t *testing.T) []byte {
 	return data
 }
 
+// sessionMsg — сообщение JetStream с метаданными из testAckReply: Sub нужен
+// драйверу для чтения метаданных, соединения сообщение не требует.
+func sessionMsg(t *testing.T) *natsDriver.Msg {
+	t.Helper()
+
+	return &natsDriver.Msg{
+		Subject: testSubject,
+		Data:    sessionCompletedData(t),
+		Reply:   testAckReply,
+		Sub:     &natsDriver.Subscription{},
+	}
+}
+
 // EC «Единый версионированный контракт»: «Событие читается по контракту» —
 // корректное событие декодируется и уходит в сервис.
 func TestConsumer_HandleMessage_DecodesContractEvent(t *testing.T) {
@@ -108,24 +127,97 @@ func TestConsumer_HandleMessage_DecodesContractEvent(t *testing.T) {
 			return nil
 		})
 
-	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: sessionCompletedData(t)})
+	err := consumer.HandleMessage(sessionMsg(t))
+	require.NoError(t, err)
 }
 
-// D2: ошибка сервиса возвращается порту — повторами отвечает порт; свою запись
-// об ошибке сервиса потребитель не пишет.
+// RD «Окончательные исходы события»: «Иная ошибка — временная»: ошибка без
+// IsFinal возвращается порту без маркера ErrTerminal — порт повторяет доставку.
+// D2: свою запись об ошибке сервиса потребитель не пишет; user_id — в ошибке.
 func TestConsumer_HandleMessage_ServiceErrorReturned(t *testing.T) {
 	logs := captureLogs(t)
 	consumer, svc := newConsumer(t)
 
 	svc.EXPECT().ProcessSessionResult(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(entities.ErrInternal)
+		Return(errors.Wrap(entities.ErrInternal, "get linked users with auth client failure"))
 
-	err := consumer.HandleMessage(
-		&natsDriver.Msg{Subject: testSubject, Data: sessionCompletedData(t)})
+	err := consumer.HandleMessage(sessionMsg(t))
 
 	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotErrorIs(t, err, natsport.ErrTerminal)
+	require.Contains(t, err.Error(), "user_id student-1")
 	require.NotContains(t, logs.String(), "Failed to process event",
 		"consumer must not log service errors")
+}
+
+// RD «Окончательные исходы события»: перечисленные окончательные ошибки cases
+// возвращаются с маркером ErrTerminal — порт подтверждает без повторной
+// доставки; в цепочке остаётся и маркер порта, и sentinel домена с причиной.
+func TestConsumer_HandleMessage_FinalErrorsMarkedTerminal(t *testing.T) {
+	tests := []struct {
+		name    string
+		svcErr  error
+		wantFin error
+	}{
+		{
+			"Событие невалидно по домену",
+			errors.Wrap(entities.ErrInvalidParam, "creature new session result failure"),
+			entities.ErrInvalidParam,
+		},
+		{
+			"Неверный аргумент в auth",
+			errors.Wrap(entities.ErrInvalidParam, "get linked users with auth client failure"),
+			entities.ErrInvalidParam,
+		},
+		{
+			"Группа не найдена",
+			errors.Wrap(entities.ErrNotFound, "get group title by group id"),
+			entities.ErrNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			consumer, svc := newConsumer(t)
+
+			svc.EXPECT().ProcessSessionResult(gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(tt.svcErr)
+
+			err := consumer.HandleMessage(sessionMsg(t))
+
+			require.ErrorIs(t, err, natsport.ErrTerminal)
+			require.ErrorIs(t, err, tt.wantFin)
+			require.Contains(t, err.Error(), tt.svcErr.Error())
+			require.Contains(t, err.Error(), "user_id student-1")
+		})
+	}
+}
+
+// RD «Один отчёт на сообщение»: ключ строится из метаданных сообщения — стрим,
+// порядковый номер и время публикации.
+func TestConsumer_HandleMessage_PassesDedupKeyFromMetadata(t *testing.T) {
+	consumer, svc := newConsumer(t)
+
+	svc.EXPECT().ProcessSessionResult(gomock.Any(), gomock.Any(),
+		"SESSION_STREAM#42@1735046400000000000").Return(nil)
+
+	err := consumer.HandleMessage(sessionMsg(t))
+
+	require.NoError(t, err)
+}
+
+// Ошибка чтения метаданных — временная (ErrInternal, без ErrTerminal):
+// на практике недостижима, порт читает метаданные раньше обработчика.
+func TestConsumer_HandleMessage_MetadataErrorIsTemporary(t *testing.T) {
+	consumer, _ := newConsumer(t)
+
+	msg := sessionMsg(t)
+	msg.Reply = ""
+	err := consumer.HandleMessage(msg)
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotErrorIs(t, err, natsport.ErrTerminal)
+	require.Contains(t, err.Error(), "user_id student-1")
 }
 
 // EC «Строка outbox без версии»: событие, записанное до контракта, —

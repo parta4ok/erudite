@@ -68,3 +68,17 @@ func (mr *MockServiceMockRecorder) ProcessSessionResult(ctx, session, reportID a
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessSessionResult", reflect.TypeOf((*MockService)(nil).ProcessSessionResult), ctx, session, reportID)
 }
+
+// Stop mocks base method.
+func (m *MockService) Stop() error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Stop")
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Stop indicates an expected call of Stop.
+func (mr *MockServiceMockRecorder) Stop() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Stop", reflect.TypeOf((*MockService)(nil).Stop))
+}

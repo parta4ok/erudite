@@ -2,13 +2,15 @@ package nats
 
 import (
 	"context"
+	stderrors "errors"
+	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	port "github.com/parta4ok/kvs/reporting/internal/port"
 	"github.com/parta4ok/kvs/toolkit/pkg/events/v1"
+	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 )
@@ -44,22 +46,53 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 		return nil
 	}
 
-	ctx := tracer.ExtractNATS(context.Background(), msg)
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	if err := c.service.ProcessSessionResult(ctx, &entities.SessionResult{
+	session := &entities.SessionResult{
 		UserID:    sessionCompleted.UserID,
 		Topics:    sessionCompleted.Topics,
 		Questions: questionsFromContract(sessionCompleted.Questions),
 		Answers:   answersFromContract(sessionCompleted.Answers),
 		Status:    entities.SessionStatus(sessionCompleted.Status),
 		Score:     sessionCompleted.Score,
-	}, ""); err != nil {
-		return errors.Wrap(err, "ProcessSessionResult failure")
+	}
+
+	reportID, err := dedupID(msg)
+	if err != nil {
+		// Недостижимо на практике: порт читает метаданные раньше обработчика.
+		return errors.Wrapf(entities.ErrInternal, "read message metadata, user_id %s", session.UserID)
+	}
+
+	ctx := tracer.ExtractNATS(context.Background(), msg)
+
+	if err := c.service.ProcessSessionResult(ctx, session, reportID); err != nil {
+		return translateError(err, session.UserID)
 	}
 
 	return nil
+}
+
+// dedupID строит ключ идемпотентной публикации из метаданных сообщения:
+// стрим, порядковый номер и время публикации. Повторная доставка того же
+// сообщения даёт тот же ключ — второй отчёт не публикуется.
+func dedupID(msg *nats.Msg) (string, error) {
+	md, err := msg.Metadata()
+	if err != nil {
+		return "", err
+	}
+
+	return fmt.Sprintf("%s#%d@%d", md.Stream, md.Sequence.Stream, md.Timestamp.UnixNano()), nil
+}
+
+// translateError готовит ошибку cases для порта: окончательная (IsFinal)
+// соединяется с маркером ErrTerminal — порт подтверждает без повторной
+// доставки, — иная возвращается как есть — порт повторяет. user_id —
+// технический идентификатор: по записи порта видно, чей отчёт не доставлен.
+func translateError(err error, userID string) error {
+	err = errors.Wrapf(err, "ProcessSessionResult failure, user_id %s", userID)
+	if entities.IsFinal(err) {
+		return stderrors.Join(natsport.ErrTerminal, err)
+	}
+
+	return err
 }
 
 // skipContractViolation регистрирует событие, нарушающее контракт, без

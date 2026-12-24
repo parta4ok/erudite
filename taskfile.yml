@@ -43,7 +43,9 @@ tasks:
         aliases: [proto]
         desc: Generate grpc files
         cmds:
-            - protoc --go_out=. --go-grpc_out=. ./api/grpc/v1/auth.proto
+            - |
+                bin_dir="$(go env GOBIN)"; [ -n "$bin_dir" ] || bin_dir="$(go env GOPATH)/bin"
+                PATH="$bin_dir:$PATH" protoc --go_out=. --go-grpc_out=. ./api/grpc/v1/auth.proto
 
     postgres:up:
         desc: Run Postgres service

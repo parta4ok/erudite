@@ -59,7 +59,7 @@ func NewAuthService(port string, opts ...Option) (*AuthService, error) {
 }
 
 // fromStatus переводит статус-код отказа auth в sentinel-ошибку сервиса
-// (D2, пункт 4).
+// (docs/adr/grpc-error-statuses.md).
 func fromStatus(err error) error {
 	switch status.Code(err) {
 	case codes.InvalidArgument:

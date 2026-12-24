@@ -22,7 +22,7 @@ type AuthService struct {
 	factory cases.CommandFactory
 }
 
-// commandStatus переводит ошибку команды в статус-код gRPC (D2, пункт 2).
+// commandStatus переводит ошибку команды в статус-код gRPC (docs/adr/grpc-error-statuses.md).
 func commandStatus(err error) error {
 	switch {
 	case errors.Is(err, entities.ErrInvalidParam):

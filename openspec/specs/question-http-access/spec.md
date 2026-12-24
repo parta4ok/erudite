@@ -117,3 +117,17 @@ TBD - created by archiving change unify-rights-vocabulary. Update Purpose after 
 
 - **WHEN** reporting вызывает `POST /kvs/v1/passed_topics` с телом `{"student_ids": ["<id-1>", "<id-2>"]}`
 - **THEN** сервис question получает идентификаторы `<id-1>` и `<id-2>` и возвращает пройденные темы по ним
+
+### Requirement: Форма результата сессии в HTTP
+
+Результат сессии в ответах `POST /kvs/v1/{session_id}/complete_session` и `GET /kvs/v1/completed_sessions` SHALL сохранять прежнюю форму: `is_success` (логическое) и `grade` (строка) с прежними значениями.
+
+#### Scenario: Сданная сессия
+
+- **WHEN** владелец завершает сессию с оценкой не ниже порога сдачи
+- **THEN** ответ содержит `is_success: true` и `grade` вида `75.00 percents` (оценка с двумя знаками)
+
+#### Scenario: Истёкшая сессия
+
+- **WHEN** сессия завершается после истечения времени
+- **THEN** ответ содержит `is_success: false` и `grade: "session expired"`

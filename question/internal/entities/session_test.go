@@ -171,7 +171,7 @@ func TestSession_GetSessionResult(t *testing.T) {
 	require.NoError(t, err)
 
 	mockState := testdata.NewMockSessionState(ctrl)
-	expectedResult := &entities.SessionResult{IsSuccess: true, Grade: "100%"}
+	expectedResult := &entities.SessionResult{Status: entities.StatusPassed, Score: 100}
 	mockState.EXPECT().GetSessionResult().Return(expectedResult, nil)
 
 	session.ChangeState(mockState)

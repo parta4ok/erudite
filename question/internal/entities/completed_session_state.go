@@ -1,8 +1,11 @@
 package entities
 
 import (
+	"cmp"
 	"context"
-	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -54,19 +57,27 @@ func (state *CompletedSessionState) SetUserAnswer(_ []*UserAnswer) error {
 }
 
 func (state *CompletedSessionState) GetSessionResult() (*SessionResult, error) {
+	result := &SessionResult{
+		Questions: make([]ResultQuestion, 0, len(state.questions)),
+	}
+	for _, question := range state.questions {
+		result.Questions = append(result.Questions, ResultQuestion{
+			QuestionID: question.ID(),
+			Subject:    question.Subject(),
+		})
+	}
+	slices.SortFunc(result.Questions, func(a, b ResultQuestion) int {
+		return compareQuestionIDs(a.QuestionID, b.QuestionID)
+	})
+
 	if state.isExpired {
-		return &SessionResult{
-			IsSuccess: false,
-			Grade:     "session expired",
-		}, nil
+		result.Status = StatusExpired
+		result.Answers = state.expiredAnswers()
+		return result, nil
 	}
 
-	return state.processingResult()
-}
-
-func (state *CompletedSessionState) processingResult() (*SessionResult, error) {
 	var countOfCorrectUserAnswers int
-
+	answers := make([]ResultAnswer, 0, len(state.answers))
 	for _, userAnswer := range state.answers {
 		question, ok := state.questions[userAnswer.questionID]
 		if !ok {
@@ -76,29 +87,55 @@ func (state *CompletedSessionState) processingResult() (*SessionResult, error) {
 		if state.isAnswerCorrect(question, userAnswer) {
 			countOfCorrectUserAnswers++
 		}
+		answers = append(answers, ResultAnswer{
+			QuestionID: userAnswer.questionID,
+			Selections: userAnswer.answer,
+		})
+	}
+	slices.SortFunc(answers, func(a, b ResultAnswer) int {
+		return compareQuestionIDs(a.QuestionID, b.QuestionID)
+	})
+
+	result.Answers = answers
+	result.Score = float64(countOfCorrectUserAnswers) / float64(len(state.questions)) * 100
+	if result.Score >= DefaultBorderResult {
+		result.Status = StatusPassed
+	} else {
+		result.Status = StatusFailed
 	}
 
-	percent := float64(countOfCorrectUserAnswers) / float64(len(state.questions)) * 100
-	usersCorrectAnswersPercent := fmt.Sprintf("%.2f percents", percent)
+	return result, nil
+}
 
-	var answers = make(map[string][]string, len(state.answers))
-	for _, answer := range state.answers {
-		answers[state.questions[answer.questionID].Subject()] = answer.answer
+// Результат истёкшей сессии не проверяет ответы: ответ на вопрос вне сессии
+// пропускается, в событие не попадает.
+func (state *CompletedSessionState) expiredAnswers() []ResultAnswer {
+	answers := make([]ResultAnswer, 0, len(state.answers))
+	for _, userAnswer := range state.answers {
+		if _, ok := state.questions[userAnswer.questionID]; !ok {
+			continue
+		}
+		answers = append(answers, ResultAnswer{
+			QuestionID: userAnswer.questionID,
+			Selections: userAnswer.answer,
+		})
 	}
+	slices.SortFunc(answers, func(a, b ResultAnswer) int {
+		return compareQuestionIDs(a.QuestionID, b.QuestionID)
+	})
+	return answers
+}
 
-	questions := make(map[string][]string, len(state.answers))
-
-	for _, question := range state.questions {
-		questions[question.Subject()] = question.Variants()
+// Порядок списка события — по возрастанию числового question_id; нечисловой id считается
+// нулём (в БД идентификаторы BIGINT, нечисловые встречаются только в тестах). Численно
+// равные id сравниваются как строки: вопросы приходят из map, порядок иначе не задан.
+func compareQuestionIDs(a, b string) int {
+	na, _ := strconv.ParseInt(a, 10, 64)
+	nb, _ := strconv.ParseInt(b, 10, 64)
+	if na != nb {
+		return cmp.Compare(na, nb)
 	}
-
-	return &SessionResult{
-		Questions:   questions,
-		UserAnswers: answers,
-		IsExpire:    state.isExpired,
-		IsSuccess:   percent >= DefaultBorderResult,
-		Grade:       usersCorrectAnswersPercent,
-	}, nil
+	return strings.Compare(a, b)
 }
 
 func (state *CompletedSessionState) isAnswerCorrect(question Question, answer *UserAnswer) bool {

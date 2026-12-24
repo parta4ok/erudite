@@ -322,8 +322,8 @@ func (s *Server) CompleteSession(resp http.ResponseWriter, req *http.Request) {
 	}
 
 	resultDTO := dto.SessionResultDTO{
-		IsSuccess: sessionResult.IsSuccess,
-		Grade:     sessionResult.Grade,
+		IsSuccess: sessionResult.Status == entities.StatusPassed,
+		Grade:     sessionResult.GradeText(),
 	}
 
 	data, err := json.Marshal(resultDTO)
@@ -464,8 +464,8 @@ func (s *Server) extractDataFromCompleteSession(session entities.Session) (
 	}
 
 	resultDTO := dto.SessionResultDTO{
-		IsSuccess: result.IsSuccess,
-		Grade:     result.Grade,
+		IsSuccess: result.Status == entities.StatusPassed,
+		Grade:     result.GradeText(),
 	}
 
 	completeSessionDTO.StartedAt = startedAt

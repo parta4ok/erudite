@@ -83,6 +83,8 @@ func TestCompletedSessionState_GetSessionResult_Expired(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockQuestion := testdata.NewMockQuestion(ctrl)
+	mockQuestion.EXPECT().ID().Return("1").AnyTimes()
+	mockQuestion.EXPECT().Subject().Return("Q1?").AnyTimes()
 	questions := map[string]entities.Question{"1": mockQuestion}
 	holder := testdata.NewMockStateHolder(ctrl)
 	answers := []*entities.UserAnswer{}
@@ -95,8 +97,11 @@ func TestCompletedSessionState_GetSessionResult_Expired(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.False(t, result.IsSuccess)
-	require.Equal(t, "session expired", result.Grade)
+	require.Equal(t, entities.StatusExpired, result.Status)
+	require.Zero(t, result.Score)
+	require.Equal(t, "session expired", result.GradeText())
+	require.Len(t, result.Questions, 1)
+	require.Empty(t, result.Answers)
 }
 
 func TestCompletedSessionState_GetSessionResult_Success(t *testing.T) {
@@ -108,8 +113,7 @@ func TestCompletedSessionState_GetSessionResult_Success(t *testing.T) {
 	mockQuestion := testdata.NewMockQuestion(ctrl)
 	mockQuestion.EXPECT().ID().Return("1").AnyTimes()
 	mockQuestion.EXPECT().IsAnswerCorrect(gomock.Any()).Return(true).Times(1)
-	mockQuestion.EXPECT().Subject().Return("Q1?").Times(2)
-	mockQuestion.EXPECT().Variants().Return([]string{"correct", "incorrect"})
+	mockQuestion.EXPECT().Subject().Return("Q1?").AnyTimes()
 	questions := map[string]entities.Question{"1": mockQuestion}
 	holder := testdata.NewMockStateHolder(ctrl)
 
@@ -124,8 +128,8 @@ func TestCompletedSessionState_GetSessionResult_Success(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.True(t, result.IsSuccess)
-	require.Equal(t, "100.00 percents", result.Grade)
+	require.Equal(t, entities.StatusPassed, result.Status)
+	require.Equal(t, "100.00 percents", result.GradeText())
 }
 
 func TestCompletedSessionState_GetSessionResult_Failure(t *testing.T) {
@@ -137,8 +141,7 @@ func TestCompletedSessionState_GetSessionResult_Failure(t *testing.T) {
 	mockQuestion := testdata.NewMockQuestion(ctrl)
 	mockQuestion.EXPECT().ID().Return("1").AnyTimes()
 	mockQuestion.EXPECT().IsAnswerCorrect(gomock.Any()).Return(false).Times(1)
-	mockQuestion.EXPECT().Subject().Return("q1").Times(2)
-	mockQuestion.EXPECT().Variants().Return([]string{"correct", "wrong"})
+	mockQuestion.EXPECT().Subject().Return("q1").AnyTimes()
 
 	questions := map[string]entities.Question{"1": mockQuestion}
 	holder := testdata.NewMockStateHolder(ctrl)
@@ -154,8 +157,8 @@ func TestCompletedSessionState_GetSessionResult_Failure(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.False(t, result.IsSuccess)
-	require.Equal(t, "0.00 percents", result.Grade)
+	require.Equal(t, entities.StatusFailed, result.Status)
+	require.Equal(t, "0.00 percents", result.GradeText())
 }
 
 func TestCompletedSessionState_GetSessionDurationLimit(t *testing.T) {
@@ -292,6 +295,8 @@ func TestCompletedSessionState_GetSessionResult_InvalidQuestionType(t *testing.T
 	defer ctrl.Finish()
 
 	mockQuestion := testdata.NewMockQuestion(ctrl)
+	mockQuestion.EXPECT().ID().Return("1").AnyTimes()
+	mockQuestion.EXPECT().Subject().Return("Q1?").AnyTimes()
 	questions := map[string]entities.Question{"1": mockQuestion}
 	holder := testdata.NewMockStateHolder(ctrl)
 	answer, err := entities.NewUserAnswer("2", []string{"answer"})

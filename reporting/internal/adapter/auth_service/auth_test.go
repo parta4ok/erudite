@@ -10,8 +10,12 @@ import (
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
 	authservice "github.com/parta4ok/kvs/reporting/internal/adapter/auth_service"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
+	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -144,6 +148,35 @@ func TestAuthService_GetLinkedUsers(t *testing.T) {
 			GroupID:  "group-id",
 		},
 	}, got)
+}
+
+// 50a.5: имя span соответствует вызванному методу, не соседнему. tracer.Start
+// пишет span только при активном tracer.Port; провайдер подменяется in-memory.
+func TestAuthService_GetLinkedUsers_SpanName(t *testing.T) {
+	// Без t.Parallel(): тест подменяет глобальный TracerProvider.
+	port := tracer.NewPort("test", "test", "127.0.0.1:1", true)
+	require.NoError(t, port.Start(context.Background()))
+	t.Cleanup(func() { _ = port.Stop(context.Background()) })
+
+	exporter := tracetest.NewInMemoryExporter()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter)))
+
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		linkedUsers: &authv1.LinkedUsersResponse{
+			Recipient: mentorUserInfo,
+			Student:   studentUserInfo,
+		},
+	})
+
+	_, err := svc.GetLinkedUsers(context.Background(), studentUserInfo.GetId())
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(exporter.GetSpans()))
+	for _, span := range exporter.GetSpans() {
+		names = append(names, span.Name)
+	}
+	require.Contains(t, names, "GetLinkedUsers")
+	require.NotContains(t, names, "GetMentorGroups")
 }
 
 // RD «Результат сессии без получателя»: студент без ментора — статус OK

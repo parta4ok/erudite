@@ -141,7 +141,7 @@ func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.GetLinkedU
 
 func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.GetMentorGroupsRequest,
 ) (*authv1.GroupsResponse, error) {
-	slog.Info("GetLinkedUser started")
+	slog.Info("GetMentorGroups started")
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroupsGRPCHandlerSpan")
 	defer cancel()
 

@@ -1,7 +1,9 @@
 package private_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
@@ -162,6 +164,50 @@ func TestAuthService_GetMentorGroups_StudentUsername(t *testing.T) {
 	require.Equal(t, []*authv1.Student{
 		{Id: "student-id", Username: "student@kvs.ru", Fullname: "Student"},
 	}, resp.GetGroups()[0].GetStudents())
+}
+
+// captureLogs подменяет slog.Default текстовым обработчиком и возвращает накопленный лог.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	logs := &bytes.Buffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	return logs
+}
+
+// 50a.5: имя в записи журнала соответствует вызванному методу, не соседнему.
+func TestAuthService_GetMentorGroups_LogName(t *testing.T) {
+	// Без t.Parallel(): тест подменяет slog.Default.
+	logs := captureLogs(t)
+
+	mentorID := "mentor-id"
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	factory := casetestdata.NewMockCommandFactory(ctrl)
+	command := entitiestestdata.NewMockCommand(ctrl)
+
+	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
+		Success: true,
+		Payload: []*entities.Group{},
+	}, nil)
+
+	factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
+
+	svc, err := private.New(private.WithFactory(factory))
+	require.NoError(t, err)
+
+	resp, err := svc.GetMentorGroups(context.Background(),
+		&authv1.GetMentorGroupsRequest{MentorId: mentorID})
+
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.Contains(t, logs.String(), "GetMentorGroups started")
+	require.NotContains(t, logs.String(), "GetLinkedUser started")
 }
 
 // commandErrs — ошибки команд по таблице D2 (пункт 2): статус-код ошибки RPC.

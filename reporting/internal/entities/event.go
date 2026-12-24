@@ -27,6 +27,7 @@ type Event interface {
 	Format() Format
 	Payload() []byte
 	Recipient() *User
+	DedupID() string
 }
 
 func (m MessageType) String() string {

@@ -228,7 +228,7 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 
 		report = passedTopicsReport
 
-		return service.eventProcessing(ctx, report, recipient)
+		return service.eventProcessing(ctx, report, recipient, "")
 	}
 
 	if service.stopping() {
@@ -316,7 +316,7 @@ func (service *ReportingService) DeliverySessionResult(
 
 		report = sessionResultReport
 
-		return service.eventProcessing(ctx, report, recipient)
+		return service.eventProcessing(ctx, report, recipient, "")
 	}
 
 	if service.stopping() {
@@ -341,7 +341,8 @@ func (service *ReportingService) DeliverySessionResult(
 func (service *ReportingService) eventProcessing(
 	ctx context.Context,
 	report entities.Report,
-	recipient *entities.User) error {
+	recipient *entities.User,
+	reportID string) error {
 	report.SetMessageType()
 
 	message, err := service.representer.ConvertToFormat(service.format, report)
@@ -354,6 +355,10 @@ func (service *ReportingService) eventProcessing(
 	if err != nil {
 		slog.Error("new base event creature was failed", "error", err.Error())
 		return errors.Wrap(err, "new base event creature was failed")
+	}
+
+	if reportID != "" {
+		concreteEvent.SetDedupID(reportID)
 	}
 
 	if err = service.broker.ReportEvent(ctx, concreteEvent); err != nil {

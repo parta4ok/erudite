@@ -11,6 +11,7 @@ type BaseEvent struct {
 	format    Format
 	payload   []byte
 	recipient *User
+	dedupID   string
 }
 
 func NewBaseEvent(
@@ -57,4 +58,14 @@ func (e *BaseEvent) Payload() []byte {
 
 func (e *BaseEvent) Recipient() *User {
 	return e.recipient
+}
+
+// SetDedupID задаёт ключ идемпотентной публикации; пустой ключ допустим —
+// публикация без защиты от повтора (HTTP-путь).
+func (e *BaseEvent) SetDedupID(id string) {
+	e.dedupID = id
+}
+
+func (e *BaseEvent) DedupID() string {
+	return e.dedupID
 }

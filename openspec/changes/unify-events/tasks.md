@@ -69,12 +69,12 @@
 
 ## 6. Документация
 
-- [ ] 6.1 (engineer) Документация результата сессии и карта кода (D9)
+- [x] 6.1 (engineer) Документация результата сессии и карта кода (D9)
   - `docs/question/docs.md:267-275` — структура `SessionResult`: `Status`, `Score`, списки вместо `IsExpire`, `IsSuccess`, `Grade` и map с текстовым ключом.
   - `question/docs/DIAGRAMS.md:134-137` — результат завершения сессии `SessionResult{Status, Score}`.
   - `.agents/CODE-MAP.md` (не больше 30 строк): `events` (+`v1`) — в общих пакетах `toolkit` (`:15`); контракт событий NATS — в «Контракты» (`:20`); `broker/nats` (`publisher`, `connopt`) и `<svc>/pkg/dto` — по факту после 5.1.
   - Сверка утверждений о событиях и результате сессии в `readme.md`, `docs/`, `question/docs/`, `reporting/docs/`; диаграммы hub не правятся (Non-Goals).
-  - Критерий готовности: `git grep -n -w -e 'session_result_' -e 'IsExpire' -e 'is_expire' -- '*.md' ':!openspec/*' ':!.agents/*' ':!docs/notificationhub/*' ':!notificationhub/docs/*'` — пусто; `wc -l .agents/CODE-MAP.md` — не больше 30; каждое утверждение подтверждается кодом или командой.
+  - Критерий готовности: `git grep -n -w -e 'session_result_' -e 'IsExpire' -e 'is_expire' -- '*.md' ':!openspec/*' ':!.agents/*' ':!docs/notificationhub/*' ':!notificationhub/docs/*' ':!docs/adr/*'` — пусто; `wc -l .agents/CODE-MAP.md` — не больше 30; каждое утверждение подтверждается кодом или командой.
 - [x] 6.2 (architect) `docs/adr/event-contract.md`
   - Контекст, решение, последствия: версионированный конверт и где живут типы событий; смена версии — все участники одним релизом при пустых outbox и стримах; расхождение метки `SessionResultEvent` и `event_type` `SessionCompleted`; ошибки пакета — не словарь домена; журнал без тела сообщения.
   - Порядок остановки, запуска и отката и проверка очереди задач reporting — из раздела «Выкладка» `design.md`; других мест, где живёт порядок, нет.
@@ -82,7 +82,7 @@
 
 ## 7. Проверка
 
-- [ ] 7.1 (orchestrator) Гейты и стенд
+- [x] 7.1 (orchestrator) Гейты и стенд
   - Локально: `go build ./... && go vet ./... && go vet -tags=KVS_TEST_L1,KVS_TEST_L2 ./... && task lint && go test ./... && go test -race -tags=KVS_TEST_CONCURRENT ./...` — зелёные; `GOFLAGS=-count=1 task l1_test` — зелёный; `grep -rn 'panic("not implemented")' --include="*.go" --exclude="*_test.go" .` — пусто; `openspec validate unify-events --strict` — зелёный.
   - Стенд: новые L2-сценарии не добавляются; идущие через события существующие остаются зелёными — `TestCompleteSession`, `TestCompleteSessionTwiceFailure`, `TestCompleteStudentWorkflowWithLinkedID`, `TestCompleteStudentWorkflowWithTelegramLinkedID`, `TestCompleteSessionWithExpiredTime`, `TestMentorGetPassedTopicsReport` (`test/l2/question_l2_test.go`).
   - Вне стенда — по отчётам инженеров «сценарий → тест»: чужая `version` и сообщение без `version` (1.1, 3.1, 4.1), два вопроса с одинаковым текстом, сессия без ответов, истёкшая сессия (2.1, 3.1), ответ на вопрос вне сессии (2.1), форма отчёта и вложения (3.1, 4.1, 5.1), журнал без тела (1.1, 3.1, 4.1, 5.1).

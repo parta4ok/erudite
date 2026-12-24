@@ -265,13 +265,13 @@ classDiagram
         }
 
         class SessionResult{
-	        UserID      string
-	        Topics      []string
-	        Questions   map[string][]string
-	        UserAnswers map[string][]string
-	        IsExpire    bool
-	        IsSuccess   bool
-	        Grade       string
+	        UserID    string
+	        Topics    []string
+	        Questions []ResultQuestion
+	        Answers   []ResultAnswer
+	        Status    SessionStatus
+	        Score     float64
+	        +GradeText() string
         }
     }
 

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -16,8 +15,8 @@ import (
 	natsDriver "github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/auth/internal/adapter/message_broker/nats"
 	"github.com/parta4ok/kvs/auth/internal/entities"
-	natsDTO "github.com/parta4ok/kvs/toolkit/pkg/broker/nats"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
+	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,10 +24,10 @@ import (
 // захватывает субъекты report.>, событие регистрации публикуется именно туда.
 const reportStream = "report_stream"
 
-// study_platform-qey: издатель события dynamic registration журналирует весь
-// DTO — код регистрации (payload, в JSON-форме — base64 от кода) и контакты
-// получателя. Ожидание: в журнале нет ни кода, ни контактов; событие уходит в
-// NATS в прежнем виде — контракт событий не меняется.
+// study_platform-qey: издатель события динамической регистрации не журналирует
+// код регистрации (исторически payload уходил в JSON base64-формой — ассерт
+// остаётся) и контакты получателя. Ожидание: в журнале нет ни кода, ни
+// контактов; событие уходит в NATS конвертом events/v1 и читается контрактом.
 func TestSendEvent_NoRegistrationSecretsInLog(t *testing.T) {
 	upstream := os.Getenv("TEST_NATS_CONN")
 	require.NotEmpty(t, upstream, "TEST_NATS_CONN is not set")
@@ -88,19 +87,26 @@ func TestSendEvent_NoRegistrationSecretsInLog(t *testing.T) {
 
 	require.NoError(t, authPub.SendEvent(ctx, event))
 
-	// Контракт события не меняется: в NATS уходит прежний DTO целиком.
+	// EC «Событие динамической регистрации»: «Код регистрации доставляется» —
+	// тело читается контрактом.
 	msgs, err := sub.Fetch(1, natsDriver.MaxWait(10*time.Second))
 	require.NoError(t, err)
 	require.Len(t, msgs, 1, "event must reach NATS")
+	require.Equal(t, eventsv1.ReportShortPasswordSubject, msgs[0].Subject)
 
-	var published natsDTO.DynamicRegistrationEventDTO
-	require.NoError(t, json.Unmarshal(msgs[0].Data, &published))
-	require.Equal(t, natsDTO.DynamicRegistrationEventDTO{
-		Kind:      entities.NotificationAboutShortPassword.String(),
-		Format:    "text",
-		Payload:   []byte(code),
-		Recipient: natsDTO.DynamicUserDTO(*recipient),
-	}, published)
+	env, err := eventsv1.Unmarshal(msgs[0].Data)
+	require.NoError(t, err)
+	require.Equal(t, eventsv1.DynamicRegistrationStartedEventType, env.EventType)
+
+	registration, err := env.DynamicRegistrationStarted()
+	require.NoError(t, err)
+	require.Equal(t, &eventsv1.DynamicRegistrationStarted{
+		Content: code,
+		Recipient: eventsv1.Recipient{
+			ID:       recipient.UserID,
+			Contacts: recipient.Contacts,
+		},
+	}, registration)
 
 	logOut := logBuf.String()
 	require.NotContains(t, logOut, code,

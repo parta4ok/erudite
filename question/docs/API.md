@@ -34,12 +34,12 @@
 
 ### 2. Создание новой сессии
 
-**POST** `/{user_id}/start_session`
+**POST** `/start_session`
 
 Создает новую тестовую сессию для пользователя с выбранными темами.
 
-#### Параметры пути
-- `user_id` (integer, required) - ID пользователя
+#### Параметры заголовка
+- `Authorization` (string, required) - `Bearer {token}` - пользователь определяется субъектом токена
 
 #### Тело запроса
 ```json
@@ -98,13 +98,15 @@
 
 ### 3. Завершение сессии
 
-**POST** `/{user_id}/{session_id}/complete_session`
+**POST** `/{session_id}/complete_session`
 
 Завершает тестовую сессию, отправляя ответы пользователя и получая результаты.
 
 #### Параметры пути
-- `user_id` (integer, required) - ID пользователя
 - `session_id` (integer, required) - ID сессии
+
+#### Параметры заголовка
+- `Authorization` (string, required) - `Bearer {token}` - пользователь определяется субъектом токена
 
 #### Тело запроса
 ```json
@@ -194,7 +196,7 @@
 
 ## 🔄 Жизненный цикл сессии
 
-1. **Создание сессии** - `POST /{user_id}/start_session`
+1. **Создание сессии** - `POST /start_session`
    - Сессия переходит в состояние `InitState`
    - Загружаются вопросы по выбранным темам
    - Сессия переходит в состояние `ActiveState`
@@ -205,7 +207,7 @@
    - Контролируется время выполнения
    - Сессия может истечь по времени
 
-3. **Завершение сессии** - `POST /{user_id}/{session_id}/complete_session`
+3. **Завершение сессии** - `POST /{session_id}/complete_session`
    - Принимаются ответы пользователя
    - Сессия переходит в состояние `CompletedState`
    - Подсчитываются результаты
@@ -264,19 +266,22 @@
 
 1. **Получение тем**:
 ```bash
-curl -X GET http://localhost:8080/kvs/v1/topics
+curl -X GET http://localhost:8080/kvs/v1/topics \
+  -H "Authorization: Bearer <token>"
 ```
 
 2. **Создание сессии**:
 ```bash
-curl -X POST http://localhost:8080/kvs/v1/123/start_session \
+curl -X POST http://localhost:8080/kvs/v1/start_session \
+  -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"topics": ["Go базовые типы"]}'
 ```
 
 3. **Завершение сессии**:
 ```bash
-curl -X POST http://localhost:8080/kvs/v1/123/1234567890/complete_session \
+curl -X POST http://localhost:8080/kvs/v1/1234567890/complete_session \
+  -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"user_answer": [{"question_id": 1, "answers": ["int"]}]}'
 ```

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change migrate-auth-to-shared-middleware. Update Purpose after archive.
+Определяет доступ к публичному HTTP-API auth: аутентификацию запросов по JWT через общий middleware toolkit с локальным провайдером, публичные маршруты без токена и авторизацию по правам, объявленным в `Routes()`. Закрепляет единое тело и единую таблицу кодов ответов об ошибках, неотличимость отказов signin и именование полей пользователя в JSON.
 
 ## Requirements
 

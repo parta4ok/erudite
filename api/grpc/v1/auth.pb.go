@@ -193,27 +193,27 @@ func (x *UserClaims) GetGroupId() string {
 	return ""
 }
 
-type Error struct {
+type GetLinkedUsersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	StudentId     string                 `protobuf:"bytes,1,opt,name=student_id,json=studentId,proto3" json:"student_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Error) Reset() {
-	*x = Error{}
+func (x *GetLinkedUsersRequest) Reset() {
+	*x = GetLinkedUsersRequest{}
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Error) String() string {
+func (x *GetLinkedUsersRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Error) ProtoMessage() {}
+func (*GetLinkedUsersRequest) ProtoMessage() {}
 
-func (x *Error) ProtoReflect() protoreflect.Message {
+func (x *GetLinkedUsersRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -225,39 +225,39 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Error.ProtoReflect.Descriptor instead.
-func (*Error) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetLinkedUsersRequest.ProtoReflect.Descriptor instead.
+func (*GetLinkedUsersRequest) Descriptor() ([]byte, []int) {
 	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *Error) GetMessage() string {
+func (x *GetLinkedUsersRequest) GetStudentId() string {
 	if x != nil {
-		return x.Message
+		return x.StudentId
 	}
 	return ""
 }
 
-type LinkedID struct {
+type GetMentorGroupsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	LinkedID      string                 `protobuf:"bytes,1,opt,name=LinkedID,proto3" json:"LinkedID,omitempty"`
+	MentorId      string                 `protobuf:"bytes,1,opt,name=mentor_id,json=mentorId,proto3" json:"mentor_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LinkedID) Reset() {
-	*x = LinkedID{}
+func (x *GetMentorGroupsRequest) Reset() {
+	*x = GetMentorGroupsRequest{}
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LinkedID) String() string {
+func (x *GetMentorGroupsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LinkedID) ProtoMessage() {}
+func (*GetMentorGroupsRequest) ProtoMessage() {}
 
-func (x *LinkedID) ProtoReflect() protoreflect.Message {
+func (x *GetMentorGroupsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -269,39 +269,39 @@ func (x *LinkedID) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LinkedID.ProtoReflect.Descriptor instead.
-func (*LinkedID) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetMentorGroupsRequest.ProtoReflect.Descriptor instead.
+func (*GetMentorGroupsRequest) Descriptor() ([]byte, []int) {
 	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *LinkedID) GetLinkedID() string {
+func (x *GetMentorGroupsRequest) GetMentorId() string {
 	if x != nil {
-		return x.LinkedID
+		return x.MentorId
 	}
 	return ""
 }
 
-type MentorID struct {
+type GetUserByIDRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	MentorID      string                 `protobuf:"bytes,1,opt,name=MentorID,proto3" json:"MentorID,omitempty"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *MentorID) Reset() {
-	*x = MentorID{}
+func (x *GetUserByIDRequest) Reset() {
+	*x = GetUserByIDRequest{}
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *MentorID) String() string {
+func (x *GetUserByIDRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MentorID) ProtoMessage() {}
+func (*GetUserByIDRequest) ProtoMessage() {}
 
-func (x *MentorID) ProtoReflect() protoreflect.Message {
+func (x *GetUserByIDRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -313,39 +313,39 @@ func (x *MentorID) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MentorID.ProtoReflect.Descriptor instead.
-func (*MentorID) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetUserByIDRequest.ProtoReflect.Descriptor instead.
+func (*GetUserByIDRequest) Descriptor() ([]byte, []int) {
 	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *MentorID) GetMentorID() string {
+func (x *GetUserByIDRequest) GetUserId() string {
 	if x != nil {
-		return x.MentorID
+		return x.UserId
 	}
 	return ""
 }
 
-type UserID struct {
+type GetGroupTitleByIDRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserID        string                 `protobuf:"bytes,1,opt,name=UserID,proto3" json:"UserID,omitempty"`
+	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *UserID) Reset() {
-	*x = UserID{}
+func (x *GetGroupTitleByIDRequest) Reset() {
+	*x = GetGroupTitleByIDRequest{}
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *UserID) String() string {
+func (x *GetGroupTitleByIDRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*UserID) ProtoMessage() {}
+func (*GetGroupTitleByIDRequest) ProtoMessage() {}
 
-func (x *UserID) ProtoReflect() protoreflect.Message {
+func (x *GetGroupTitleByIDRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_api_grpc_v1_auth_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -357,74 +357,29 @@ func (x *UserID) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserID.ProtoReflect.Descriptor instead.
-func (*UserID) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetGroupTitleByIDRequest.ProtoReflect.Descriptor instead.
+func (*GetGroupTitleByIDRequest) Descriptor() ([]byte, []int) {
 	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *UserID) GetUserID() string {
+func (x *GetGroupTitleByIDRequest) GetGroupId() string {
 	if x != nil {
-		return x.UserID
-	}
-	return ""
-}
-
-type GroupID struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GroupID       string                 `protobuf:"bytes,1,opt,name=GroupID,proto3" json:"GroupID,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GroupID) Reset() {
-	*x = GroupID{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GroupID) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GroupID) ProtoMessage() {}
-
-func (x *GroupID) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GroupID.ProtoReflect.Descriptor instead.
-func (*GroupID) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *GroupID) GetGroupID() string {
-	if x != nil {
-		return x.GroupID
+		return x.GroupId
 	}
 	return ""
 }
 
 type LinkedUsersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Recipient     *UserInfo              `protobuf:"bytes,1,opt,name=Recipient,proto3" json:"Recipient,omitempty"`
-	Student       *UserInfo              `protobuf:"bytes,2,opt,name=Student,proto3" json:"Student,omitempty"`
-	Error         *Error                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Recipient     *UserInfo              `protobuf:"bytes,1,opt,name=recipient,proto3" json:"recipient,omitempty"`
+	Student       *UserInfo              `protobuf:"bytes,2,opt,name=student,proto3" json:"student,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LinkedUsersResponse) Reset() {
 	*x = LinkedUsersResponse{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[8]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -436,7 +391,7 @@ func (x *LinkedUsersResponse) String() string {
 func (*LinkedUsersResponse) ProtoMessage() {}
 
 func (x *LinkedUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[8]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -449,7 +404,7 @@ func (x *LinkedUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkedUsersResponse.ProtoReflect.Descriptor instead.
 func (*LinkedUsersResponse) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *LinkedUsersResponse) GetRecipient() *UserInfo {
@@ -462,13 +417,6 @@ func (x *LinkedUsersResponse) GetRecipient() *UserInfo {
 func (x *LinkedUsersResponse) GetStudent() *UserInfo {
 	if x != nil {
 		return x.Student
-	}
-	return nil
-}
-
-func (x *LinkedUsersResponse) GetError() *Error {
-	if x != nil {
-		return x.Error
 	}
 	return nil
 }
@@ -487,7 +435,7 @@ type UserInfo struct {
 
 func (x *UserInfo) Reset() {
 	*x = UserInfo{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[9]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -499,7 +447,7 @@ func (x *UserInfo) String() string {
 func (*UserInfo) ProtoMessage() {}
 
 func (x *UserInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[9]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -512,7 +460,7 @@ func (x *UserInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInfo.ProtoReflect.Descriptor instead.
 func (*UserInfo) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{9}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UserInfo) GetId() string {
@@ -560,7 +508,7 @@ func (x *UserInfo) GetGroupId() string {
 type Student struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
 	Fullname      string                 `protobuf:"bytes,3,opt,name=fullname,proto3" json:"fullname,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -568,7 +516,7 @@ type Student struct {
 
 func (x *Student) Reset() {
 	*x = Student{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[10]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -580,7 +528,7 @@ func (x *Student) String() string {
 func (*Student) ProtoMessage() {}
 
 func (x *Student) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[10]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -593,7 +541,7 @@ func (x *Student) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Student.ProtoReflect.Descriptor instead.
 func (*Student) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{10}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Student) GetId() string {
@@ -603,9 +551,9 @@ func (x *Student) GetId() string {
 	return ""
 }
 
-func (x *Student) GetName() string {
+func (x *Student) GetUsername() string {
 	if x != nil {
-		return x.Name
+		return x.Username
 	}
 	return ""
 }
@@ -628,7 +576,7 @@ type Group struct {
 
 func (x *Group) Reset() {
 	*x = Group{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[11]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -640,7 +588,7 @@ func (x *Group) String() string {
 func (*Group) ProtoMessage() {}
 
 func (x *Group) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[11]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -653,7 +601,7 @@ func (x *Group) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Group.ProtoReflect.Descriptor instead.
 func (*Group) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{11}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Group) GetId() string {
@@ -679,15 +627,14 @@ func (x *Group) GetStudents() []*Student {
 
 type GroupResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         *Group                 `protobuf:"bytes,1,opt,name=Group,proto3" json:"Group,omitempty"`
-	Error         *Error                 `protobuf:"bytes,2,opt,name=Error,proto3" json:"Error,omitempty"`
+	Group         *Group                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GroupResponse) Reset() {
 	*x = GroupResponse{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[12]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -699,7 +646,7 @@ func (x *GroupResponse) String() string {
 func (*GroupResponse) ProtoMessage() {}
 
 func (x *GroupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[12]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -712,7 +659,7 @@ func (x *GroupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupResponse.ProtoReflect.Descriptor instead.
 func (*GroupResponse) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GroupResponse) GetGroup() *Group {
@@ -722,24 +669,16 @@ func (x *GroupResponse) GetGroup() *Group {
 	return nil
 }
 
-func (x *GroupResponse) GetError() *Error {
-	if x != nil {
-		return x.Error
-	}
-	return nil
-}
-
 type GroupsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Groups        []*Group               `protobuf:"bytes,1,rep,name=groups,proto3" json:"groups,omitempty"`
-	Error         *Error                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GroupsResponse) Reset() {
 	*x = GroupsResponse{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[13]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +690,7 @@ func (x *GroupsResponse) String() string {
 func (*GroupsResponse) ProtoMessage() {}
 
 func (x *GroupsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[13]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +703,7 @@ func (x *GroupsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupsResponse.ProtoReflect.Descriptor instead.
 func (*GroupsResponse) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GroupsResponse) GetGroups() []*Group {
@@ -774,24 +713,16 @@ func (x *GroupsResponse) GetGroups() []*Group {
 	return nil
 }
 
-func (x *GroupsResponse) GetError() *Error {
-	if x != nil {
-		return x.Error
-	}
-	return nil
-}
-
 type UserInfoResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *UserInfo              `protobuf:"bytes,1,opt,name=User,proto3" json:"User,omitempty"`
-	Error         *Error                 `protobuf:"bytes,2,opt,name=Error,proto3" json:"Error,omitempty"`
+	User          *UserInfo              `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UserInfoResponse) Reset() {
 	*x = UserInfoResponse{}
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[14]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -803,7 +734,7 @@ func (x *UserInfoResponse) String() string {
 func (*UserInfoResponse) ProtoMessage() {}
 
 func (x *UserInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_grpc_v1_auth_proto_msgTypes[14]
+	mi := &file_api_grpc_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -816,19 +747,12 @@ func (x *UserInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInfoResponse.ProtoReflect.Descriptor instead.
 func (*UserInfoResponse) Descriptor() ([]byte, []int) {
-	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_api_grpc_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UserInfoResponse) GetUser() *UserInfo {
 	if x != nil {
 		return x.User
-	}
-	return nil
-}
-
-func (x *UserInfoResponse) GetError() *Error {
-	if x != nil {
-		return x.Error
 	}
 	return nil
 }
@@ -849,21 +773,19 @@ const file_api_grpc_v1_auth_proto_rawDesc = "" +
 	"\baudience\x18\x03 \x03(\tR\baudience\x12\x18\n" +
 	"\asubject\x18\x04 \x01(\tR\asubject\x12\x16\n" +
 	"\x06rights\x18\x05 \x03(\tR\x06rights\x12\x19\n" +
-	"\bgroup_id\x18\x06 \x01(\tR\agroupId\"!\n" +
-	"\x05Error\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage\"&\n" +
-	"\bLinkedID\x12\x1a\n" +
-	"\bLinkedID\x18\x01 \x01(\tR\bLinkedID\"&\n" +
-	"\bMentorID\x12\x1a\n" +
-	"\bMentorID\x18\x01 \x01(\tR\bMentorID\" \n" +
-	"\x06UserID\x12\x16\n" +
-	"\x06UserID\x18\x01 \x01(\tR\x06UserID\"#\n" +
-	"\aGroupID\x12\x18\n" +
-	"\aGroupID\x18\x01 \x01(\tR\aGroupID\"\x90\x01\n" +
+	"\bgroup_id\x18\x06 \x01(\tR\agroupId\"6\n" +
+	"\x15GetLinkedUsersRequest\x12\x1d\n" +
+	"\n" +
+	"student_id\x18\x01 \x01(\tR\tstudentId\"5\n" +
+	"\x16GetMentorGroupsRequest\x12\x1b\n" +
+	"\tmentor_id\x18\x01 \x01(\tR\bmentorId\"-\n" +
+	"\x12GetUserByIDRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"5\n" +
+	"\x18GetGroupTitleByIDRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\"z\n" +
 	"\x13LinkedUsersResponse\x12,\n" +
-	"\tRecipient\x18\x01 \x01(\v2\x0e.auth.UserInfoR\tRecipient\x12(\n" +
-	"\aStudent\x18\x02 \x01(\v2\x0e.auth.UserInfoR\aStudent\x12!\n" +
-	"\x05error\x18\x03 \x01(\v2\v.auth.ErrorR\x05error\"\xfc\x01\n" +
+	"\trecipient\x18\x01 \x01(\v2\x0e.auth.UserInfoR\trecipient\x12(\n" +
+	"\astudent\x18\x02 \x01(\v2\x0e.auth.UserInfoR\astudentJ\x04\b\x03\x10\x04R\x05error\"\xfc\x01\n" +
 	"\bUserInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
@@ -873,31 +795,28 @@ const file_api_grpc_v1_auth_proto_rawDesc = "" +
 	"\bgroup_id\x18\x06 \x01(\tR\agroupId\x1a;\n" +
 	"\rContactsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"I\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Q\n" +
 	"\aStudent\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
 	"\bfullname\x18\x03 \x01(\tR\bfullname\"V\n" +
 	"\x05Group\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12)\n" +
-	"\bstudents\x18\x03 \x03(\v2\r.auth.StudentR\bstudents\"U\n" +
+	"\bstudents\x18\x03 \x03(\v2\r.auth.StudentR\bstudents\"?\n" +
 	"\rGroupResponse\x12!\n" +
-	"\x05Group\x18\x01 \x01(\v2\v.auth.GroupR\x05Group\x12!\n" +
-	"\x05Error\x18\x02 \x01(\v2\v.auth.ErrorR\x05Error\"X\n" +
+	"\x05group\x18\x01 \x01(\v2\v.auth.GroupR\x05groupJ\x04\b\x02\x10\x03R\x05Error\"B\n" +
 	"\x0eGroupsResponse\x12#\n" +
-	"\x06groups\x18\x01 \x03(\v2\v.auth.GroupR\x06groups\x12!\n" +
-	"\x05error\x18\x02 \x01(\v2\v.auth.ErrorR\x05error\"Y\n" +
+	"\x06groups\x18\x01 \x03(\v2\v.auth.GroupR\x06groupsJ\x04\b\x02\x10\x03R\x05error\"C\n" +
 	"\x10UserInfoResponse\x12\"\n" +
-	"\x04User\x18\x01 \x01(\v2\x0e.auth.UserInfoR\x04User\x12!\n" +
-	"\x05Error\x18\x02 \x01(\v2\v.auth.ErrorR\x05Error2\xb2\x02\n" +
+	"\x04user\x18\x01 \x01(\v2\x0e.auth.UserInfoR\x04userJ\x04\b\x02\x10\x03R\x05Error2\xea\x02\n" +
 	"\vAuthService\x12?\n" +
 	"\n" +
-	"Introspect\x12\x17.auth.IntrospectRequest\x1a\x18.auth.IntrospectResponse\x12;\n" +
-	"\x0eGetLinkedUsers\x12\x0e.auth.LinkedID\x1a\x19.auth.LinkedUsersResponse\x127\n" +
-	"\x0fGetMentorGroups\x12\x0e.auth.MentorID\x1a\x14.auth.GroupsResponse\x123\n" +
-	"\vGetUserByID\x12\f.auth.UserID\x1a\x16.auth.UserInfoResponse\x127\n" +
-	"\x11GetGroupTitleByID\x12\r.auth.GroupID\x1a\x13.auth.GroupResponseB\x14Z\x12api/grpc/v1;authv1b\x06proto3"
+	"Introspect\x12\x17.auth.IntrospectRequest\x1a\x18.auth.IntrospectResponse\x12H\n" +
+	"\x0eGetLinkedUsers\x12\x1b.auth.GetLinkedUsersRequest\x1a\x19.auth.LinkedUsersResponse\x12E\n" +
+	"\x0fGetMentorGroups\x12\x1c.auth.GetMentorGroupsRequest\x1a\x14.auth.GroupsResponse\x12?\n" +
+	"\vGetUserByID\x12\x18.auth.GetUserByIDRequest\x1a\x16.auth.UserInfoResponse\x12H\n" +
+	"\x11GetGroupTitleByID\x12\x1e.auth.GetGroupTitleByIDRequest\x1a\x13.auth.GroupResponseB\x14Z\x12api/grpc/v1;authv1b\x06proto3"
 
 var (
 	file_api_grpc_v1_auth_proto_rawDescOnce sync.Once
@@ -911,53 +830,48 @@ func file_api_grpc_v1_auth_proto_rawDescGZIP() []byte {
 	return file_api_grpc_v1_auth_proto_rawDescData
 }
 
-var file_api_grpc_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_api_grpc_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_api_grpc_v1_auth_proto_goTypes = []any{
-	(*IntrospectRequest)(nil),   // 0: auth.IntrospectRequest
-	(*IntrospectResponse)(nil),  // 1: auth.IntrospectResponse
-	(*UserClaims)(nil),          // 2: auth.UserClaims
-	(*Error)(nil),               // 3: auth.Error
-	(*LinkedID)(nil),            // 4: auth.LinkedID
-	(*MentorID)(nil),            // 5: auth.MentorID
-	(*UserID)(nil),              // 6: auth.UserID
-	(*GroupID)(nil),             // 7: auth.GroupID
-	(*LinkedUsersResponse)(nil), // 8: auth.LinkedUsersResponse
-	(*UserInfo)(nil),            // 9: auth.UserInfo
-	(*Student)(nil),             // 10: auth.Student
-	(*Group)(nil),               // 11: auth.Group
-	(*GroupResponse)(nil),       // 12: auth.GroupResponse
-	(*GroupsResponse)(nil),      // 13: auth.GroupsResponse
-	(*UserInfoResponse)(nil),    // 14: auth.UserInfoResponse
-	nil,                         // 15: auth.UserInfo.ContactsEntry
+	(*IntrospectRequest)(nil),        // 0: auth.IntrospectRequest
+	(*IntrospectResponse)(nil),       // 1: auth.IntrospectResponse
+	(*UserClaims)(nil),               // 2: auth.UserClaims
+	(*GetLinkedUsersRequest)(nil),    // 3: auth.GetLinkedUsersRequest
+	(*GetMentorGroupsRequest)(nil),   // 4: auth.GetMentorGroupsRequest
+	(*GetUserByIDRequest)(nil),       // 5: auth.GetUserByIDRequest
+	(*GetGroupTitleByIDRequest)(nil), // 6: auth.GetGroupTitleByIDRequest
+	(*LinkedUsersResponse)(nil),      // 7: auth.LinkedUsersResponse
+	(*UserInfo)(nil),                 // 8: auth.UserInfo
+	(*Student)(nil),                  // 9: auth.Student
+	(*Group)(nil),                    // 10: auth.Group
+	(*GroupResponse)(nil),            // 11: auth.GroupResponse
+	(*GroupsResponse)(nil),           // 12: auth.GroupsResponse
+	(*UserInfoResponse)(nil),         // 13: auth.UserInfoResponse
+	nil,                              // 14: auth.UserInfo.ContactsEntry
 }
 var file_api_grpc_v1_auth_proto_depIdxs = []int32{
 	2,  // 0: auth.IntrospectResponse.claims:type_name -> auth.UserClaims
-	9,  // 1: auth.LinkedUsersResponse.Recipient:type_name -> auth.UserInfo
-	9,  // 2: auth.LinkedUsersResponse.Student:type_name -> auth.UserInfo
-	3,  // 3: auth.LinkedUsersResponse.error:type_name -> auth.Error
-	15, // 4: auth.UserInfo.contacts:type_name -> auth.UserInfo.ContactsEntry
-	10, // 5: auth.Group.students:type_name -> auth.Student
-	11, // 6: auth.GroupResponse.Group:type_name -> auth.Group
-	3,  // 7: auth.GroupResponse.Error:type_name -> auth.Error
-	11, // 8: auth.GroupsResponse.groups:type_name -> auth.Group
-	3,  // 9: auth.GroupsResponse.error:type_name -> auth.Error
-	9,  // 10: auth.UserInfoResponse.User:type_name -> auth.UserInfo
-	3,  // 11: auth.UserInfoResponse.Error:type_name -> auth.Error
-	0,  // 12: auth.AuthService.Introspect:input_type -> auth.IntrospectRequest
-	4,  // 13: auth.AuthService.GetLinkedUsers:input_type -> auth.LinkedID
-	5,  // 14: auth.AuthService.GetMentorGroups:input_type -> auth.MentorID
-	6,  // 15: auth.AuthService.GetUserByID:input_type -> auth.UserID
-	7,  // 16: auth.AuthService.GetGroupTitleByID:input_type -> auth.GroupID
-	1,  // 17: auth.AuthService.Introspect:output_type -> auth.IntrospectResponse
-	8,  // 18: auth.AuthService.GetLinkedUsers:output_type -> auth.LinkedUsersResponse
-	13, // 19: auth.AuthService.GetMentorGroups:output_type -> auth.GroupsResponse
-	14, // 20: auth.AuthService.GetUserByID:output_type -> auth.UserInfoResponse
-	12, // 21: auth.AuthService.GetGroupTitleByID:output_type -> auth.GroupResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	8,  // 1: auth.LinkedUsersResponse.recipient:type_name -> auth.UserInfo
+	8,  // 2: auth.LinkedUsersResponse.student:type_name -> auth.UserInfo
+	14, // 3: auth.UserInfo.contacts:type_name -> auth.UserInfo.ContactsEntry
+	9,  // 4: auth.Group.students:type_name -> auth.Student
+	10, // 5: auth.GroupResponse.group:type_name -> auth.Group
+	10, // 6: auth.GroupsResponse.groups:type_name -> auth.Group
+	8,  // 7: auth.UserInfoResponse.user:type_name -> auth.UserInfo
+	0,  // 8: auth.AuthService.Introspect:input_type -> auth.IntrospectRequest
+	3,  // 9: auth.AuthService.GetLinkedUsers:input_type -> auth.GetLinkedUsersRequest
+	4,  // 10: auth.AuthService.GetMentorGroups:input_type -> auth.GetMentorGroupsRequest
+	5,  // 11: auth.AuthService.GetUserByID:input_type -> auth.GetUserByIDRequest
+	6,  // 12: auth.AuthService.GetGroupTitleByID:input_type -> auth.GetGroupTitleByIDRequest
+	1,  // 13: auth.AuthService.Introspect:output_type -> auth.IntrospectResponse
+	7,  // 14: auth.AuthService.GetLinkedUsers:output_type -> auth.LinkedUsersResponse
+	12, // 15: auth.AuthService.GetMentorGroups:output_type -> auth.GroupsResponse
+	13, // 16: auth.AuthService.GetUserByID:output_type -> auth.UserInfoResponse
+	11, // 17: auth.AuthService.GetGroupTitleByID:output_type -> auth.GroupResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_api_grpc_v1_auth_proto_init() }
@@ -971,7 +885,7 @@ func file_api_grpc_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_grpc_v1_auth_proto_rawDesc), len(file_api_grpc_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

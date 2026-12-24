@@ -58,6 +58,19 @@ func NewAuthService(port string, opts ...Option) (*AuthService, error) {
 	return srv, nil
 }
 
+// fromStatus переводит статус-код отказа auth в sentinel-ошибку сервиса
+// (D2, пункт 4).
+func fromStatus(err error) error {
+	switch status.Code(err) {
+	case codes.InvalidArgument:
+		return entities.ErrInvalidParam
+	case codes.NotFound:
+		return entities.ErrNotFound
+	default:
+		return entities.ErrInternal
+	}
+}
+
 func (srv *AuthService) GetMentorGroups(ctx context.Context, mentorID string) (
 	[]entities.Student, error) {
 	slog.Info("GetMentorGroups started", slog.String("mentor_id", mentorID))
@@ -65,22 +78,15 @@ func (srv *AuthService) GetMentorGroups(ctx context.Context, mentorID string) (
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroups")
 	defer cancel()
 
-	req := &authv1.MentorID{
-		MentorID: mentorID,
+	req := &authv1.GetMentorGroupsRequest{
+		MentorId: mentorID,
 	}
 
 	groups, err := srv.client.GetMentorGroups(ctx, req)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "GetMentorGroups failure: %v", err)
+		err = errors.Wrapf(fromStatus(err), "GetMentorGroups failure: %v", err)
 		span.SetError(err)
 		slog.Error("GetMentorGroups failure", "error", err.Error())
-		return nil, err
-	}
-
-	if groups.GetError().GetMessage() != "" {
-		err := errors.Wrapf(entities.ErrInternal, "error message: %s", groups.Error.Message)
-		span.SetError(err)
-		slog.Error("error message", "error", err.Error())
 		return nil, err
 	}
 
@@ -92,7 +98,7 @@ func (srv *AuthService) GetMentorGroups(ctx context.Context, mentorID string) (
 		for _, student := range group.GetStudents() {
 			result = append(result, entities.Student{
 				ID:       student.GetId(),
-				Name:     student.GetName(),
+				Name:     student.GetUsername(),
 				FullName: student.GetFullname(),
 				Group: entities.Group{
 					ID:    group.GetId(),
@@ -112,28 +118,20 @@ func (srv *AuthService) GetLinkedUsers(ctx context.Context, id string,
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroups")
 	defer cancel()
 
-	req := &authv1.LinkedID{
-		LinkedID: id,
+	req := &authv1.GetLinkedUsersRequest{
+		StudentId: id,
 	}
 
 	linkedUsers, err := srv.client.GetLinkedUsers(ctx, req)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "GetLinkedUsers failure: %v", err)
+		err = errors.Wrapf(fromStatus(err), "GetLinkedUsers failure: %v", err)
 		span.SetError(err)
 		slog.Error("GetLinkedUsers failure", "error", err.Error())
 		return nil, err
 	}
 
-	if linkedUsers.GetError().GetMessage() != "" {
-		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
-			linkedUsers.GetError().GetMessage())
-		span.SetError(err)
-		slog.Error("error message", "error", err.Error())
-		return nil, err
-	}
-
 	// Отсутствие получателя — штатный исход: предупреждение пишет только cases.
-	if linkedUsers.GetRecipient() == nil || linkedUsers.GetStudent() == nil {
+	if linkedUsers.GetRecipient() == nil {
 		return nil, errors.Wrap(entities.ErrNotFound, "linked users not found")
 	}
 
@@ -166,28 +164,16 @@ func (srv *AuthService) GetUserByID(ctx context.Context, userID string) (*entiti
 	ctx, span, cancel := tracer.Start(ctx, "GetUserByID")
 	defer cancel()
 
-	req := &authv1.UserID{
-		UserID: userID,
+	req := &authv1.GetUserByIDRequest{
+		UserId: userID,
 	}
 
 	user, err := srv.client.GetUserByID(ctx, req)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "GetUserByID failure: %v", err)
+		err = errors.Wrapf(fromStatus(err), "GetUserByID failure: %v", err)
 		span.SetError(err)
 		slog.Error("GetUserByID failure", "error", err.Error())
 		return nil, err
-	}
-
-	if user.GetError().GetMessage() != "" {
-		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
-			user.GetError().GetMessage())
-		span.SetError(err)
-		slog.Error("error message", "error", err.Error())
-		return nil, err
-	}
-
-	if user.GetUser() == nil {
-		return nil, errors.Wrap(entities.ErrNotFound, "user not found")
 	}
 
 	return &entities.User{
@@ -204,28 +190,16 @@ func (srv *AuthService) GetGroupTitleByID(ctx context.Context, groupID string) (
 	ctx, span, cancel := tracer.Start(ctx, "GetGroupTitleByID")
 	defer cancel()
 
-	req := &authv1.GroupID{
-		GroupID: groupID,
+	req := &authv1.GetGroupTitleByIDRequest{
+		GroupId: groupID,
 	}
 
 	group, err := srv.client.GetGroupTitleByID(ctx, req)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "GetGroupTitleByID failure: %v", err)
+		err = errors.Wrapf(fromStatus(err), "GetGroupTitleByID failure: %v", err)
 		span.SetError(err)
 		slog.Error("GetGroupTitleByID failure", "error", err.Error())
 		return "", err
-	}
-
-	if group.GetError().GetMessage() != "" {
-		err := errors.Wrapf(entities.ErrInternal, "error message: %s",
-			group.GetError().GetMessage())
-		span.SetError(err)
-		slog.Error("error message", "error", err.Error())
-		return "", err
-	}
-
-	if group.GetGroup() == nil {
-		return "", errors.Wrap(entities.ErrNotFound, "group not found")
 	}
 
 	return group.GetGroup().GetName(), nil

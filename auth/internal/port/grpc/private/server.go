@@ -22,6 +22,18 @@ type AuthService struct {
 	factory cases.CommandFactory
 }
 
+// commandStatus переводит ошибку команды в статус-код gRPC (D2, пункт 2).
+func commandStatus(err error) error {
+	switch {
+	case errors.Is(err, entities.ErrInvalidParam):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, entities.ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
+	default:
+		return status.Error(codes.Internal, err.Error())
+	}
+}
+
 //nolint:funlen,dupl //ok
 func (a *AuthService) Introspect(ctx context.Context, req *authv1.IntrospectRequest,
 ) (*authv1.IntrospectResponse, error) {
@@ -71,60 +83,33 @@ func (a *AuthService) Introspect(ctx context.Context, req *authv1.IntrospectRequ
 	return resp, nil
 }
 
-//nolint:funlen,dupl //ok
-func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.LinkedID,
+func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.GetLinkedUsersRequest,
 ) (*authv1.LinkedUsersResponse, error) {
 	slog.Info("GetLinkedUser started")
 	ctx, span, cancel := tracer.Start(ctx, "GetLinkedUsersGRPCHandlerSpan")
 	defer cancel()
 
-	userID := req.LinkedID
-	if userID == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "user id is empty")
-		slog.Error("user id is empty", "error", err.Error())
-		span.SetError(err)
-		return &authv1.LinkedUsersResponse{
-			Recipient: nil,
-			Student:   nil,
-			Error:     &authv1.Error{Message: err.Error()},
-		}, nil
-	}
-
-	res, err := a.factory.NewGetLinkedUsersCommand(userID).Exec(ctx)
+	res, err := a.factory.NewGetLinkedUsersCommand(req.GetStudentId()).Exec(ctx)
 	if err != nil {
-		err := errors.Wrap(err, "get user command exec failure")
+		err = errors.Wrap(err, "get user command exec failure")
 		slog.Error("get user command exec failure", "error", err.Error())
 		span.SetError(err)
-		return &authv1.LinkedUsersResponse{
-			Recipient: nil,
-			Student:   nil,
-			Error:     &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
-	if res != nil {
-		if !res.Success {
-			err := errors.Wrap(entities.ErrInvalidJWT, "get user command exec failure")
-			slog.Error("get user command exec failure", "error", err.Error())
-			span.SetError(err)
-			return &authv1.LinkedUsersResponse{
-				Recipient: nil,
-				Student:   nil,
-				Error:     &authv1.Error{Message: err.Error()},
-			}, nil
-		}
+	if res != nil && !res.Success {
+		err := errors.Wrap(entities.ErrInternal, "get user command exec failure")
+		slog.Error("get user command exec failure", "error", err.Error())
+		span.SetError(err)
+		return nil, commandStatus(err)
 	}
 
 	userData, ok := res.Payload.(*entities.LinkedUsers)
 	if !ok {
-		err := errors.Wrap(entities.ErrInvalidJWT, "assert linked users data failure")
+		err := errors.Wrap(entities.ErrInternal, "assert linked users data failure")
 		slog.Error("assert linked users data failure", "error", err.Error())
 		span.SetError(err)
-		return &authv1.LinkedUsersResponse{
-			Recipient: nil,
-			Student:   nil,
-			Error:     &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	var recipient *authv1.UserInfo
@@ -149,40 +134,23 @@ func (a *AuthService) GetLinkedUsers(ctx context.Context, req *authv1.LinkedID,
 			Contacts: userData.Student.Contacts,
 			GroupId:  userData.Student.GroupID,
 		},
-		Error: &authv1.Error{
-			Message: "",
-		},
 	}
 
 	return resp, nil
 }
 
-//nolint:funlen //ok
-func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.MentorID,
+func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.GetMentorGroupsRequest,
 ) (*authv1.GroupsResponse, error) {
 	slog.Info("GetLinkedUser started")
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroupsGRPCHandlerSpan")
 	defer cancel()
 
-	if req.GetMentorID() == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "mentorID is invalid")
-		slog.Error("mentorID is invalid", "error", err.Error())
-		span.SetError(err)
-		return &authv1.GroupsResponse{
-			Groups: nil,
-			Error:  &authv1.Error{Message: err.Error()},
-		}, nil
-	}
-
-	res, err := a.factory.NewGetMentorGroupsCommand(req.GetMentorID()).Exec(ctx)
+	res, err := a.factory.NewGetMentorGroupsCommand(req.GetMentorId()).Exec(ctx)
 	if err != nil {
-		err := errors.Wrap(err, "GetMentorGroupsCommand execution failed")
+		err = errors.Wrap(err, "GetMentorGroupsCommand execution failed")
 		slog.Error("GetMentorGroupsCommand execution failed", "error", err.Error())
 		span.SetError(err)
-		return &authv1.GroupsResponse{
-			Groups: nil,
-			Error:  &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	groups, ok := res.Payload.([]*entities.Group)
@@ -190,10 +158,7 @@ func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.MentorID,
 		err := errors.Wrap(entities.ErrInternal, "cast command result failure")
 		slog.Error("cast command result failure", "error", err.Error())
 		span.SetError(err)
-		return &authv1.GroupsResponse{
-			Groups: nil,
-			Error:  &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	groupsResp := &authv1.GroupsResponse{}
@@ -209,7 +174,7 @@ func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.MentorID,
 				studentResp = &authv1.Student{}
 			)
 			studentResp.Id = student.GetID()
-			studentResp.Name = student.GetName()
+			studentResp.Username = student.GetName()
 			studentResp.Fullname = student.GetFullname()
 
 			groupResp.Students = append(groupResp.Students, studentResp)
@@ -220,32 +185,18 @@ func (a *AuthService) GetMentorGroups(ctx context.Context, req *authv1.MentorID,
 	return groupsResp, nil
 }
 
-//nolint:funlen //ok
-func (a *AuthService) GetUserByID(ctx context.Context, req *authv1.UserID,
+func (a *AuthService) GetUserByID(ctx context.Context, req *authv1.GetUserByIDRequest,
 ) (*authv1.UserInfoResponse, error) {
 	slog.Info("GetUserByID started")
 	ctx, span, cancel := tracer.Start(ctx, "GetUserByIDGRPCHandlerSpan")
 	defer cancel()
 
-	if req.GetUserID() == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "user id is invalid")
-		slog.Error("user id is invalid", "error", err.Error())
-		span.SetError(err)
-		return &authv1.UserInfoResponse{
-			User:  nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
-	}
-
-	res, err := a.factory.NewGetUserByIDCommand(req.GetUserID()).Exec(ctx)
+	res, err := a.factory.NewGetUserByIDCommand(req.GetUserId()).Exec(ctx)
 	if err != nil {
-		err := errors.Wrap(err, "GetUserByIDCommand execution failed")
+		err = errors.Wrap(err, "GetUserByIDCommand execution failed")
 		slog.Error("GetUserByIDCommand execution failed", "error", err.Error())
 		span.SetError(err)
-		return &authv1.UserInfoResponse{
-			User:  nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	user, ok := res.Payload.(*entities.User)
@@ -253,10 +204,7 @@ func (a *AuthService) GetUserByID(ctx context.Context, req *authv1.UserID,
 		err := errors.Wrap(entities.ErrInternal, "cast command result failure")
 		slog.Error("cast command result failure", "error", err.Error())
 		span.SetError(err)
-		return &authv1.UserInfoResponse{
-			User:  nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	userResponse := &authv1.UserInfoResponse{
@@ -268,38 +216,23 @@ func (a *AuthService) GetUserByID(ctx context.Context, req *authv1.UserID,
 			Contacts: user.Contacts,
 			GroupId:  user.GroupID,
 		},
-		Error: nil,
 	}
 
 	return userResponse, nil
 }
 
-//nolint:funlen //ok
-func (a *AuthService) GetGroupTitleByID(ctx context.Context, req *authv1.GroupID,
+func (a *AuthService) GetGroupTitleByID(ctx context.Context, req *authv1.GetGroupTitleByIDRequest,
 ) (*authv1.GroupResponse, error) {
 	slog.Info("GetGroupTitleByID started")
 	ctx, span, cancel := tracer.Start(ctx, "GetGroupTitleByIDGRPCHandlerSpan")
 	defer cancel()
 
-	if req.GetGroupID() == "" {
-		err := errors.Wrap(entities.ErrInvalidParam, "group id is invalid")
-		slog.Error("group id is invalid", "error", err.Error())
-		span.SetError(err)
-		return &authv1.GroupResponse{
-			Group: nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
-	}
-
-	res, err := a.factory.NewGetGroupTitleByIDCommand(req.GetGroupID()).Exec(ctx)
+	res, err := a.factory.NewGetGroupTitleByIDCommand(req.GetGroupId()).Exec(ctx)
 	if err != nil {
-		err := errors.Wrap(err, "GetGroupTitleByIDCommand execution failed")
+		err = errors.Wrap(err, "GetGroupTitleByIDCommand execution failed")
 		slog.Error("GetGroupTitleByIDCommand execution failed", "error", err.Error())
 		span.SetError(err)
-		return &authv1.GroupResponse{
-			Group: nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	title, ok := res.Payload.(string)
@@ -307,18 +240,14 @@ func (a *AuthService) GetGroupTitleByID(ctx context.Context, req *authv1.GroupID
 		err := errors.Wrap(entities.ErrInternal, "cast command result failure")
 		slog.Error("cast command result failure", "error", err.Error())
 		span.SetError(err)
-		return &authv1.GroupResponse{
-			Group: nil,
-			Error: &authv1.Error{Message: err.Error()},
-		}, nil
+		return nil, commandStatus(err)
 	}
 
 	groupResponse := &authv1.GroupResponse{
 		Group: &authv1.Group{
-			Id:   req.GetGroupID(),
+			Id:   req.GetGroupId(),
 			Name: title,
 		},
-		Error: nil,
 	}
 
 	return groupResponse, nil

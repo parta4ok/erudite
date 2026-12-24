@@ -6,10 +6,10 @@ option go_package = "api/grpc/v1;authv1";
 
 service AuthService {
   rpc Introspect (IntrospectRequest) returns (IntrospectResponse);
-  rpc GetLinkedUsers(LinkedID) returns (LinkedUsersResponse);
-  rpc GetMentorGroups(MentorID) returns (GroupsResponse);
-  rpc GetUserByID(UserID) returns (UserInfoResponse);
-  rpc GetGroupTitleByID(GroupID) returns (GroupResponse);
+  rpc GetLinkedUsers(GetLinkedUsersRequest) returns (LinkedUsersResponse);
+  rpc GetMentorGroups(GetMentorGroupsRequest) returns (GroupsResponse);
+  rpc GetUserByID(GetUserByIDRequest) returns (UserInfoResponse);
+  rpc GetGroupTitleByID(GetGroupTitleByIDRequest) returns (GroupResponse);
 }
 
 message IntrospectRequest {
@@ -29,30 +29,27 @@ message UserClaims {
   string group_id = 6;
 }
 
-message Error {
-  string message = 1;
+message GetLinkedUsersRequest {
+	string student_id = 1;
 }
 
-message LinkedID {
-	string LinkedID = 1;
+message GetMentorGroupsRequest {
+	string mentor_id = 1;
 }
 
-message MentorID {
-	string MentorID = 1;
+message GetUserByIDRequest {
+	string user_id = 1;
 }
 
-message UserID {
-	string UserID = 1;
-}
-
-message GroupID {
-	string GroupID = 1;
+message GetGroupTitleByIDRequest {
+	string group_id = 1;
 }
 
 message LinkedUsersResponse {
-	UserInfo Recipient = 1;
-  	UserInfo Student = 2;
-	Error error = 3;
+	UserInfo recipient = 1;
+	UserInfo student = 2;
+	reserved 3;
+	reserved "error";
 }
 
 message UserInfo {
@@ -66,7 +63,7 @@ message UserInfo {
 
 message Student {
 	string id = 1;
-	string name = 2;
+	string username = 2;
 	string fullname = 3;
 }
 
@@ -77,16 +74,19 @@ message Group {
 }
 
 message GroupResponse {
-	Group Group = 1;
-	Error Error = 2;
+	Group group = 1;
+	reserved 2;
+	reserved "Error";
 }
 
 message GroupsResponse {
 	repeated Group groups = 1;
-	Error error = 2;
+	reserved 2;
+	reserved "error";
 }
 
 message UserInfoResponse{
-  UserInfo User = 1;
-  Error Error = 2;
+  UserInfo user = 1;
+  reserved 2;
+  reserved "Error";
 }

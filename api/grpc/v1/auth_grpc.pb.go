@@ -31,10 +31,10 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AuthServiceClient interface {
 	Introspect(ctx context.Context, in *IntrospectRequest, opts ...grpc.CallOption) (*IntrospectResponse, error)
-	GetLinkedUsers(ctx context.Context, in *LinkedID, opts ...grpc.CallOption) (*LinkedUsersResponse, error)
-	GetMentorGroups(ctx context.Context, in *MentorID, opts ...grpc.CallOption) (*GroupsResponse, error)
-	GetUserByID(ctx context.Context, in *UserID, opts ...grpc.CallOption) (*UserInfoResponse, error)
-	GetGroupTitleByID(ctx context.Context, in *GroupID, opts ...grpc.CallOption) (*GroupResponse, error)
+	GetLinkedUsers(ctx context.Context, in *GetLinkedUsersRequest, opts ...grpc.CallOption) (*LinkedUsersResponse, error)
+	GetMentorGroups(ctx context.Context, in *GetMentorGroupsRequest, opts ...grpc.CallOption) (*GroupsResponse, error)
+	GetUserByID(ctx context.Context, in *GetUserByIDRequest, opts ...grpc.CallOption) (*UserInfoResponse, error)
+	GetGroupTitleByID(ctx context.Context, in *GetGroupTitleByIDRequest, opts ...grpc.CallOption) (*GroupResponse, error)
 }
 
 type authServiceClient struct {
@@ -55,7 +55,7 @@ func (c *authServiceClient) Introspect(ctx context.Context, in *IntrospectReques
 	return out, nil
 }
 
-func (c *authServiceClient) GetLinkedUsers(ctx context.Context, in *LinkedID, opts ...grpc.CallOption) (*LinkedUsersResponse, error) {
+func (c *authServiceClient) GetLinkedUsers(ctx context.Context, in *GetLinkedUsersRequest, opts ...grpc.CallOption) (*LinkedUsersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LinkedUsersResponse)
 	err := c.cc.Invoke(ctx, AuthService_GetLinkedUsers_FullMethodName, in, out, cOpts...)
@@ -65,7 +65,7 @@ func (c *authServiceClient) GetLinkedUsers(ctx context.Context, in *LinkedID, op
 	return out, nil
 }
 
-func (c *authServiceClient) GetMentorGroups(ctx context.Context, in *MentorID, opts ...grpc.CallOption) (*GroupsResponse, error) {
+func (c *authServiceClient) GetMentorGroups(ctx context.Context, in *GetMentorGroupsRequest, opts ...grpc.CallOption) (*GroupsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GroupsResponse)
 	err := c.cc.Invoke(ctx, AuthService_GetMentorGroups_FullMethodName, in, out, cOpts...)
@@ -75,7 +75,7 @@ func (c *authServiceClient) GetMentorGroups(ctx context.Context, in *MentorID, o
 	return out, nil
 }
 
-func (c *authServiceClient) GetUserByID(ctx context.Context, in *UserID, opts ...grpc.CallOption) (*UserInfoResponse, error) {
+func (c *authServiceClient) GetUserByID(ctx context.Context, in *GetUserByIDRequest, opts ...grpc.CallOption) (*UserInfoResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UserInfoResponse)
 	err := c.cc.Invoke(ctx, AuthService_GetUserByID_FullMethodName, in, out, cOpts...)
@@ -85,7 +85,7 @@ func (c *authServiceClient) GetUserByID(ctx context.Context, in *UserID, opts ..
 	return out, nil
 }
 
-func (c *authServiceClient) GetGroupTitleByID(ctx context.Context, in *GroupID, opts ...grpc.CallOption) (*GroupResponse, error) {
+func (c *authServiceClient) GetGroupTitleByID(ctx context.Context, in *GetGroupTitleByIDRequest, opts ...grpc.CallOption) (*GroupResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GroupResponse)
 	err := c.cc.Invoke(ctx, AuthService_GetGroupTitleByID_FullMethodName, in, out, cOpts...)
@@ -100,10 +100,10 @@ func (c *authServiceClient) GetGroupTitleByID(ctx context.Context, in *GroupID, 
 // for forward compatibility.
 type AuthServiceServer interface {
 	Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error)
-	GetLinkedUsers(context.Context, *LinkedID) (*LinkedUsersResponse, error)
-	GetMentorGroups(context.Context, *MentorID) (*GroupsResponse, error)
-	GetUserByID(context.Context, *UserID) (*UserInfoResponse, error)
-	GetGroupTitleByID(context.Context, *GroupID) (*GroupResponse, error)
+	GetLinkedUsers(context.Context, *GetLinkedUsersRequest) (*LinkedUsersResponse, error)
+	GetMentorGroups(context.Context, *GetMentorGroupsRequest) (*GroupsResponse, error)
+	GetUserByID(context.Context, *GetUserByIDRequest) (*UserInfoResponse, error)
+	GetGroupTitleByID(context.Context, *GetGroupTitleByIDRequest) (*GroupResponse, error)
 	mustEmbedUnimplementedAuthServiceServer()
 }
 
@@ -117,16 +117,16 @@ type UnimplementedAuthServiceServer struct{}
 func (UnimplementedAuthServiceServer) Introspect(context.Context, *IntrospectRequest) (*IntrospectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Introspect not implemented")
 }
-func (UnimplementedAuthServiceServer) GetLinkedUsers(context.Context, *LinkedID) (*LinkedUsersResponse, error) {
+func (UnimplementedAuthServiceServer) GetLinkedUsers(context.Context, *GetLinkedUsersRequest) (*LinkedUsersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetLinkedUsers not implemented")
 }
-func (UnimplementedAuthServiceServer) GetMentorGroups(context.Context, *MentorID) (*GroupsResponse, error) {
+func (UnimplementedAuthServiceServer) GetMentorGroups(context.Context, *GetMentorGroupsRequest) (*GroupsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetMentorGroups not implemented")
 }
-func (UnimplementedAuthServiceServer) GetUserByID(context.Context, *UserID) (*UserInfoResponse, error) {
+func (UnimplementedAuthServiceServer) GetUserByID(context.Context, *GetUserByIDRequest) (*UserInfoResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUserByID not implemented")
 }
-func (UnimplementedAuthServiceServer) GetGroupTitleByID(context.Context, *GroupID) (*GroupResponse, error) {
+func (UnimplementedAuthServiceServer) GetGroupTitleByID(context.Context, *GetGroupTitleByIDRequest) (*GroupResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetGroupTitleByID not implemented")
 }
 func (UnimplementedAuthServiceServer) mustEmbedUnimplementedAuthServiceServer() {}
@@ -169,7 +169,7 @@ func _AuthService_Introspect_Handler(srv interface{}, ctx context.Context, dec f
 }
 
 func _AuthService_GetLinkedUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(LinkedID)
+	in := new(GetLinkedUsersRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -181,13 +181,13 @@ func _AuthService_GetLinkedUsers_Handler(srv interface{}, ctx context.Context, d
 		FullMethod: AuthService_GetLinkedUsers_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AuthServiceServer).GetLinkedUsers(ctx, req.(*LinkedID))
+		return srv.(AuthServiceServer).GetLinkedUsers(ctx, req.(*GetLinkedUsersRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
 func _AuthService_GetMentorGroups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MentorID)
+	in := new(GetMentorGroupsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -199,13 +199,13 @@ func _AuthService_GetMentorGroups_Handler(srv interface{}, ctx context.Context, 
 		FullMethod: AuthService_GetMentorGroups_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AuthServiceServer).GetMentorGroups(ctx, req.(*MentorID))
+		return srv.(AuthServiceServer).GetMentorGroups(ctx, req.(*GetMentorGroupsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
 func _AuthService_GetUserByID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UserID)
+	in := new(GetUserByIDRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -217,13 +217,13 @@ func _AuthService_GetUserByID_Handler(srv interface{}, ctx context.Context, dec 
 		FullMethod: AuthService_GetUserByID_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AuthServiceServer).GetUserByID(ctx, req.(*UserID))
+		return srv.(AuthServiceServer).GetUserByID(ctx, req.(*GetUserByIDRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
 func _AuthService_GetGroupTitleByID_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GroupID)
+	in := new(GetGroupTitleByIDRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func _AuthService_GetGroupTitleByID_Handler(srv interface{}, ctx context.Context
 		FullMethod: AuthService_GetGroupTitleByID_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AuthServiceServer).GetGroupTitleByID(ctx, req.(*GroupID))
+		return srv.(AuthServiceServer).GetGroupTitleByID(ctx, req.(*GetGroupTitleByIDRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }

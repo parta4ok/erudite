@@ -62,10 +62,11 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 	return nil
 }
 
-// skipMessage регистрирует необрабатываемое событие без повторной доставки:
-// обработчик возвращает nil, подтверждает порт. Причина — ошибка контракта или
-// домена, тело сообщения в журнал не попадает: в report_stream идут отчёты
-// с ФИО и код регистрации.
+// skipMessage регистрирует необрабатываемое событие — ошибку контракта
+// или домена — и возвращает nil: по протоколу порта (toolkit/pkg/port/nats)
+// это подтверждение без повторной доставки, тогда как ошибка отправки
+// возвращается порту как временная и повторяется с паузой. Тело сообщения
+// в журнал не попадает: в report_stream идут отчёты с ФИО и код регистрации.
 func (c *Consumer) skipMessage(msg *nats.Msg, err error) {
 	if errors.Is(err, eventsv1.ErrUnsupportedVersion) {
 		slog.Warn("Skip event with unsupported version",

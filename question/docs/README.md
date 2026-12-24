@@ -14,7 +14,7 @@
 
 ### 🛠️ Разработка
 - **[Руководство разработчика](DEVELOPMENT.md)** - настройка среды, стандарты кодирования, workflow
-- **[Swagger спецификация](../api/http/public/swagger.json)** - OpenAPI спецификация для API
+- **[Swagger спецификация](../../api/http/v1/question/public/swagger.json)** - OpenAPI спецификация для API
 
 ### 🚀 Развертывание
 - **[Руководство по развертыванию](DEPLOYMENT.md)** - локальное, Docker и облачное развертывание

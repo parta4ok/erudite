@@ -23,6 +23,9 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 # команда запускается из корня репозитория
 task contracts:tools
 
+# Проверка дрейфа: api/ перегенерируется и сравнивается с коммитнутым (job contracts в CI)
+task contracts:check
+
 # Установка gomock для генерации моков
 go install go.uber.org/mock/mockgen@v0.6.0
 

@@ -13,6 +13,7 @@ import (
 	"github.com/parta4ok/kvs/notificationhub/internal/port/nats"
 	"github.com/parta4ok/kvs/notificationhub/internal/port/testdata"
 	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
+	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -137,9 +138,11 @@ func TestConsumer_HandleMessage_DynamicRegistrationStarted(t *testing.T) {
 	consumer.HandleMessage(&natsDriver.Msg{Subject: registrationSubject, Data: data})
 }
 
-// D2: ошибка сервиса возвращается порту как есть — повторами отвечает порт;
-// свою запись об ошибке сервиса потребитель не пишет.
-func TestConsumer_HandleMessage_ServiceErrorReturned(t *testing.T) {
+// RD «Доставка отчёта получателю»: «SMTP недоступен» — ошибка отправки отчёта
+// возвращается порту как есть и без ErrTerminal: она временная, сообщение
+// вернётся в очередь с паузой; отказ и повторы пишет порт, своя запись
+// потребителя не нужна.
+func TestConsumer_HandleMessage_ReportSendError(t *testing.T) {
 	logs := captureLogs(t)
 	consumer, svc := newConsumer(t)
 
@@ -158,8 +161,34 @@ func TestConsumer_HandleMessage_ServiceErrorReturned(t *testing.T) {
 	err := consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
 
 	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotErrorIs(t, err, natsport.ErrTerminal,
+		"send error is temporary: notificationhub has no terminal outcomes")
 	require.NotContains(t, logs.String(), "Failed to process event",
 		"consumer must not log service errors")
+}
+
+// RD «Доставка отчёта получателю»: «Код регистрации не отправлен» — ошибка
+// отправки кода возвращается порту как есть и без ErrTerminal: сообщение
+// не подтверждено и повторяется по правилу пауз.
+func TestConsumer_HandleMessage_RegistrationCodeSendError(t *testing.T) {
+	consumer, svc := newConsumer(t)
+
+	svc.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(entities.ErrInternal)
+
+	data := marshalEvent(t, eventsv1.DynamicRegistrationStartedEventType,
+		eventsv1.DynamicRegistrationStarted{
+			Content: "0421",
+			Recipient: eventsv1.Recipient{
+				ID:       "student-1",
+				Contacts: map[string]string{"tg": "12345"},
+			},
+		})
+
+	err := consumer.HandleMessage(&natsDriver.Msg{Subject: registrationSubject, Data: data})
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.NotErrorIs(t, err, natsport.ErrTerminal,
+		"send error is temporary: notificationhub has no terminal outcomes")
 }
 
 // EC «Строка outbox без версии»: сообщение старого формата (до контракта) —
@@ -172,7 +201,8 @@ func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {
 		`"message":"` + base64.StdEncoding.EncodeToString([]byte("секретный отчёт")) +
 		`","recipient":{"user_id":"mentor-1","contacts":{"email":"m@kvs.ru"}}}`)
 
-	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: oldLine})
+	err := consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: oldLine})
+	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
 	require.True(t, logContains(logsText, "level=WARN", testSubject, "unsupported event version"),
@@ -209,7 +239,8 @@ func TestConsumer_HandleMessage_UnsupportedVersion(t *testing.T) {
 	data, err := eventsv1.Marshal(env)
 	require.NoError(t, err)
 
-	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
+	err = consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
+	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
 	require.True(t, logContains(logsText, "level=WARN", testSubject, "unsupported event version"),
@@ -228,7 +259,8 @@ func TestConsumer_HandleMessage_MalformedEvent(t *testing.T) {
 
 	broken := []byte(`{"event_type":"ReportReady","version":"1","payload":{"content":"секрет`)
 
-	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: broken})
+	err := consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: broken})
+	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
 	require.True(t, logContains(logsText, "level=ERROR", testSubject, "malformed event message"),
@@ -251,7 +283,8 @@ func TestConsumer_HandleMessage_EventTypeMismatch(t *testing.T) {
 		Score:     75,
 	})
 
-	consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
+	err := consumer.HandleMessage(&natsDriver.Msg{Subject: testSubject, Data: data})
+	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
 	require.True(t, logContains(logsText, "level=ERROR", testSubject, "event type mismatch"),

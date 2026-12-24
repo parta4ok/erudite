@@ -71,7 +71,7 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 	}
 
 	if !isHash {
-		err = errors.Wrapf(entities.ErrInvalidPassword, "approvePassword failure: %v", err)
+		err = errors.Wrap(entities.ErrInvalidPassword, "approvePassword failure")
 		slog.Error("approvePassword failure", "error", err.Error())
 		span.SetError(err)
 		return nil, err

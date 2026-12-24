@@ -122,11 +122,12 @@ func (srv *SessionServiceBase) CreateSession(ctx context.Context, userID string,
 		time.Duration(len(questions))*srv.respondTime,
 	); err != nil {
 		slog.Error("SetQuestions", "error", err.Error())
+		span.SetError(err)
 		return "", nil, errors.Wrap(err, "SetQuestions")
 	}
 
 	if err := srv.storage.StoreSession(ctx, session); err != nil {
-		slog.Error("SetQuestions", "error", err.Error())
+		slog.Error("StoreSession", "error", err.Error())
 		span.SetError(err)
 		return "", nil, errors.Wrap(err, "StoreSession")
 	}
@@ -158,7 +159,7 @@ func (srv *SessionServiceBase) CompleteSession(
 	}
 
 	if err := session.SetUserAnswer(answers); err != nil {
-		slog.Error("GetSessionBySessionID", "error", err.Error())
+		slog.Error("SetUserAnswer", "error", err.Error())
 		span.SetError(err)
 		return nil, errors.Wrap(err, "SetUserAnswer")
 	}

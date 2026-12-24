@@ -102,6 +102,66 @@ func TestReportingService_ConcurrentExecution(t *testing.T) {
 	}
 }
 
+// RD «Подтверждение после обработки»: синхронная обработка события —
+// параллельные вызовы ProcessSessionResult независимы, каждый публикует отчёт.
+func TestReportingService_ProcessSessionResultConcurrent(t *testing.T) {
+	t.Parallel()
+
+	const total = 10
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	broker := testdata.NewMockMessageBroker(ctrl)
+	authClient := testdata.NewMockAuthClient(ctrl)
+	questionClient := testdata.NewMockQuestionClient(ctrl)
+	representer := entitiesTestdata.NewMockRepresenter(ctrl)
+
+	linked := &entities.LinkedMentorAndStudent{
+		Mentor:  &entities.User{ID: "mentor-1", Fullname: "Mentor"},
+		Student: &entities.User{ID: "student-1", Fullname: "Student", GroupID: "group-1"},
+	}
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), "student-1").Return(linked, nil).Times(total)
+	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-1").Return("Group 1", nil).Times(total)
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).
+		Return([]byte("report"), nil).Times(total)
+
+	var published atomic.Int32
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, entities.Event) error {
+			published.Add(1)
+			return nil
+		}).Times(total)
+
+	service, err := cases.NewReportingService(
+		broker, representer, "json", authClient, questionClient, 3, 100, time.Second*3,
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { service.Stop() })
+
+	session := newSessionResult(t, "student-1")
+
+	var wg sync.WaitGroup
+	errs := make(chan error, total)
+	ctx := context.Background()
+
+	for range total {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- service.ProcessSessionResult(ctx, session, "key-1")
+		}()
+	}
+
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	require.Equal(t, int32(total), published.Load())
+}
+
 func TestReportingService_RaceConditions(t *testing.T) {
 	t.Parallel()
 

@@ -52,18 +52,18 @@ func (c *Consumer) processEvent(msg *nats.Msg) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	if err := c.service.DeliverySessionResult(ctx, &entities.SessionResult{
+	if err := c.service.ProcessSessionResult(ctx, &entities.SessionResult{
 		UserID:    sessionCompleted.UserID,
 		Topics:    sessionCompleted.Topics,
 		Questions: questionsFromContract(sessionCompleted.Questions),
 		Answers:   answersFromContract(sessionCompleted.Answers),
 		Status:    entities.SessionStatus(sessionCompleted.Status),
 		Score:     sessionCompleted.Score,
-	}); err != nil {
+	}, ""); err != nil {
 		if nakErr := msg.Nak(); nakErr != nil {
 			slog.Error("Failed to nak business message", "error", nakErr.Error())
 		}
-		return errors.Wrap(err, "DeliverySessionResult failure")
+		return errors.Wrap(err, "ProcessSessionResult failure")
 	}
 
 	if ackErr := msg.Ack(); ackErr != nil {

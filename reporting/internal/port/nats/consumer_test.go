@@ -92,8 +92,8 @@ func sessionCompletedData(t *testing.T) []byte {
 func TestConsumer_HandleMessage_DecodesContractEvent(t *testing.T) {
 	consumer, svc := newConsumer(t)
 
-	svc.EXPECT().DeliverySessionResult(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, session *entities.SessionResult) error {
+	svc.EXPECT().ProcessSessionResult(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, session *entities.SessionResult, _ string) error {
 			require.Equal(t, &entities.SessionResult{
 				UserID: "student-1",
 				Topics: []string{"topic1"},

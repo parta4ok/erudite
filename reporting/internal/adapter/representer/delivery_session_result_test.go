@@ -17,9 +17,9 @@ import (
 // ответа и по истёкшей сессии формируются — публикуется одно событие готовности
 // отчёта с kind = report.session_result. Репрезентер настоящий: путь целиком,
 // как в eventProcessing.
-func TestDeliverySessionResult_PublishesReportEvent(t *testing.T) {
+func TestProcessSessionResult_PublishesReportEvent(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
+		name    string
 		answers []entities.Answer
 		status  entities.SessionStatus
 		score   float64
@@ -71,7 +71,7 @@ func TestDeliverySessionResult_PublishesReportEvent(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			require.NoError(t, service.DeliverySessionResult(context.Background(), session))
+			require.NoError(t, service.ProcessSessionResult(context.Background(), session, ""))
 
 			select {
 			case <-delivered:

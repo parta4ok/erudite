@@ -125,8 +125,36 @@ func (service *ReportingService) Worker() {
 				service.errChan <- err
 			}
 		case <-service.stopChan:
+			service.drainTasks()
 			return
 		}
+	}
+}
+
+// drainTasks дорабатывает задачи, уже стоящие в очереди на момент остановки.
+// Выход по пустой очереди, а не ожидание новых продюсеров — Stop не зависает.
+func (service *ReportingService) drainTasks() {
+	for {
+		select {
+		case task := <-service.tasks:
+			if err := service.runTask(task); err != nil {
+				service.errChan <- err
+			}
+		default:
+			return
+		}
+	}
+}
+
+// stopping нужна продюсеру до select на отправку: в select с двумя готовыми
+// ветками отправка выигрывает у закрытого stopChan с вероятностью 1/2, и задача
+// была бы принята в остановленный сервис.
+func (service *ReportingService) stopping() bool {
+	select {
+	case <-service.stopChan:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -136,6 +164,10 @@ func (service *ReportingService) Stop() error {
 		close(service.stopChan)
 
 		service.wg.Wait()
+
+		// Продюсер, прошедший проверку stopping до закрытия stopChan, может
+		// поставить задачу в гонке, когда воркеры уже вышли — дорабатываем её здесь.
+		service.drainTasks()
 
 		close(service.errChan)
 		stopped = true
@@ -197,6 +229,13 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 		report = passedTopicsReport
 
 		return service.eventProcessing(ctx, report, recipient)
+	}
+
+	if service.stopping() {
+		err := entities.ErrReportingServiceStopped
+		span.SetError(err)
+		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
+		return errors.Wrap(err, "GetPassedTopicsByGroups")
 	}
 
 	select {
@@ -278,6 +317,13 @@ func (service *ReportingService) DeliverySessionResult(
 		report = sessionResultReport
 
 		return service.eventProcessing(ctx, report, recipient)
+	}
+
+	if service.stopping() {
+		err := entities.ErrReportingServiceStopped
+		span.SetError(err)
+		slog.Error("DeliverySessionResult", "error", err.Error())
+		return errors.Wrap(err, "DeliverySessionResult")
 	}
 
 	select {

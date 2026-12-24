@@ -1,7 +1,7 @@
 package entities
 
 import (
-	"strings"
+	"fmt"
 
 	"github.com/pkg/errors"
 )
@@ -23,9 +23,9 @@ func NewNormalEvent(
 	payload []byte,
 	recipient *User,
 ) (*NormalEvent, error) {
-	if !strings.HasPrefix(kind, ReportFinishedSession.String()) &&
-		!strings.HasPrefix(kind, ReportPassedTopics.String()) &&
-		!strings.HasPrefix(kind, ReportShortPassword.String()) {
+	if kind != ReportFinishedSession.String() &&
+		kind != ReportPassedTopics.String() &&
+		kind != ReportShortPassword.String() {
 		return nil, errors.Wrapf(ErrInvalidParam, "unknown event type: %s", kind)
 	}
 
@@ -61,4 +61,8 @@ func (e *NormalEvent) Payload() []byte {
 }
 func (e *NormalEvent) GetRecipient() *User {
 	return e.recipient
+}
+
+func (e *NormalEvent) FileName() string {
+	return fmt.Sprintf("%s.%s", e.kind, e.format)
 }

@@ -3,7 +3,6 @@ package telegram
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"log/slog"
 	"strconv"
 
@@ -69,7 +68,7 @@ func (tg *TelegramNotifier) Notify(ctx context.Context, message entities.Event) 
 		return nil
 	}
 
-	fileName := fmt.Sprintf("%s.%s", message.Kind(), message.Format())
+	fileName := message.FileName()
 	fileReader := bytes.NewReader(message.Payload())
 
 	document := tgbotapi.NewDocument(id, tgbotapi.FileReader{

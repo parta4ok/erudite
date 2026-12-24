@@ -160,7 +160,7 @@ func (m *MailNotifier) createEmailWithAttachment(message entities.Event, recipie
 	}
 	textPart.Write([]byte("Please find the report attached.")) //nolint:errcheck //ok
 
-	fileName := fmt.Sprintf("%s.%s", message.Kind(), message.Format())
+	fileName := message.FileName()
 	attachmentHeader := make(textproto.MIMEHeader)
 	attachmentHeader.Set("Content-Type", "application/octet-stream")
 	attachmentHeader.Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", fileName))

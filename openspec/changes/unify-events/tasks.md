@@ -16,7 +16,7 @@
 
 ## 1. Toolkit — контракт событий
 
-- [ ] 1.1 (engineer) `toolkit/pkg/events/v1` — пакет контракта: конверт, три типа, кодирование, ошибки (D5, пункты 1–3)
+- [x] 1.1 (engineer) `toolkit/pkg/events/v1` — пакет контракта: конверт, три типа, кодирование, ошибки (D5, пункты 1–3)
   - Результат: единственное место, где описан межсервисный контракт. Сервисы пакет в этой задаче не используют — только пакет и его тесты.
   - Сделать: `Version`, `Envelope{event_type, version, payload}`, `NewEnvelope(eventType, payload)`, `Marshal`, `Unmarshal`, типы `SessionCompleted` (`questions[]{question_id, subject}`, `answers[]{question_id, selections}`, `status`, `score`), `ReportReady`, `DynamicRegistrationStarted`, константы `event_type` и субъектов (`sessions.result`, `report.<kind>`, `report.short_password`), sentinel-ошибки `ErrMalformed`, `ErrUnsupportedVersion`, `ErrEventTypeMismatch`. В `Unmarshal`: разбор JSON → версия → обязательные поля; `version` в набор `ErrMalformed` не входит; поля `occurred_at` нет. Ошибки пакета не несут тело сообщения и его фрагменты.
   - Тесты (red, изолированные) — EC «Единый версионированный контракт»: «Событие читается по контракту», «Строка outbox без версии», «Битое событие» на уровне пакета: round-trip трёх типов, порядок списков сохраняется (EC «Порядок списков события»: «Порядок вопросов»); чужая и отсутствующая `version` → `ErrUnsupportedVersion`, в том числе когда остальных полей конверта нет; битый JSON, отсутствующие `event_type` или `payload`, значение вне перечисления → `ErrMalformed`; несоответствие `event_type` методу → `ErrEventTypeMismatch`; текст ошибок не содержит тело и его фрагменты.

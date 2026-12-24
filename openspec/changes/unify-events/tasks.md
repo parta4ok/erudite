@@ -75,7 +75,7 @@
   - `.agents/CODE-MAP.md` (не больше 30 строк): `events` (+`v1`) — в общих пакетах `toolkit` (`:15`); контракт событий NATS — в «Контракты» (`:20`); `broker/nats` (`publisher`, `connopt`) и `<svc>/pkg/dto` — по факту после 5.1.
   - Сверка утверждений о событиях и результате сессии в `readme.md`, `docs/`, `question/docs/`, `reporting/docs/`; диаграммы hub не правятся (Non-Goals).
   - Критерий готовности: `git grep -n -w -e 'session_result_' -e 'IsExpire' -e 'is_expire' -- '*.md' ':!openspec/*' ':!.agents/*' ':!docs/notificationhub/*' ':!notificationhub/docs/*'` — пусто; `wc -l .agents/CODE-MAP.md` — не больше 30; каждое утверждение подтверждается кодом или командой.
-- [ ] 6.2 (architect) `docs/adr/event-contract.md`
+- [x] 6.2 (architect) `docs/adr/event-contract.md`
   - Контекст, решение, последствия: версионированный конверт и где живут типы событий; смена версии — все участники одним релизом при пустых outbox и стримах; расхождение метки `SessionResultEvent` и `event_type` `SessionCompleted`; ошибки пакета — не словарь домена; журнал без тела сообщения.
   - Порядок остановки, запуска и отката и проверка очереди задач reporting — из раздела «Выкладка» `design.md`; других мест, где живёт порядок, нет.
   - Критерий готовности: файл существует, разделы соответствуют D5 и «Выкладке».

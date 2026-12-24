@@ -42,22 +42,22 @@ func (c *AuthClient) Introspect(ctx context.Context, req *authv1.IntrospectReque
 	return c.client.Introspect(ctx, req, opts...)
 }
 
-func (c *AuthClient) GetLinkedUsers(ctx context.Context, req *authv1.LinkedID,
+func (c *AuthClient) GetLinkedUsers(ctx context.Context, req *authv1.GetLinkedUsersRequest,
 	opts ...grpc.CallOption) (*authv1.LinkedUsersResponse, error) {
 	return c.client.GetLinkedUsers(ctx, req, opts...)
 }
 
-func (c *AuthClient) GetMentorGroups(ctx context.Context, req *authv1.MentorID,
+func (c *AuthClient) GetMentorGroups(ctx context.Context, req *authv1.GetMentorGroupsRequest,
 	opts ...grpc.CallOption) (*authv1.GroupsResponse, error) {
 	return c.client.GetMentorGroups(ctx, req, opts...)
 }
 
-func (c *AuthClient) GetUserByID(ctx context.Context, req *authv1.UserID,
+func (c *AuthClient) GetUserByID(ctx context.Context, req *authv1.GetUserByIDRequest,
 	opts ...grpc.CallOption) (*authv1.UserInfoResponse, error) {
 	return c.client.GetUserByID(ctx, req, opts...)
 }
 
-func (c *AuthClient) GetGroupTitleByID(ctx context.Context, req *authv1.GroupID,
+func (c *AuthClient) GetGroupTitleByID(ctx context.Context, req *authv1.GetGroupTitleByIDRequest,
 	opts ...grpc.CallOption) (*authv1.GroupResponse, error) {
 	return c.client.GetGroupTitleByID(ctx, req, opts...)
 }

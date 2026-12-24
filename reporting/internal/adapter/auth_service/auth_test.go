@@ -10,14 +10,14 @@ import (
 	authv1 "github.com/parta4ok/kvs/api/grpc/v1"
 	authservice "github.com/parta4ok/kvs/reporting/internal/adapter/auth_service"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 )
-
-// authErrorMessage — текст Error.message в ответе auth при отказе.
-const authErrorMessage = "auth storage failure"
 
 var (
 	studentUserInfo = &authv1.UserInfo{
@@ -36,30 +36,45 @@ var (
 	}
 )
 
-// fakeAuthServer отвечает на каждый метод фиксированным ответом auth.
+// fakeAuthServer отвечает на каждый метод фиксированным ответом или ошибкой auth.
 type fakeAuthServer struct {
 	authv1.UnimplementedAuthServiceServer
-	linkedUsers *authv1.LinkedUsersResponse
-	user        *authv1.UserInfoResponse
-	group       *authv1.GroupResponse
+
+	linkedUsers    *authv1.LinkedUsersResponse
+	linkedUsersErr error
+
+	mentorGroups    *authv1.GroupsResponse
+	mentorGroupsErr error
+
+	user    *authv1.UserInfoResponse
+	userErr error
+
+	group    *authv1.GroupResponse
+	groupErr error
 }
 
 func (s *fakeAuthServer) GetLinkedUsers(
-	context.Context, *authv1.LinkedID,
+	context.Context, *authv1.GetLinkedUsersRequest,
 ) (*authv1.LinkedUsersResponse, error) {
-	return s.linkedUsers, nil
+	return s.linkedUsers, s.linkedUsersErr
+}
+
+func (s *fakeAuthServer) GetMentorGroups(
+	context.Context, *authv1.GetMentorGroupsRequest,
+) (*authv1.GroupsResponse, error) {
+	return s.mentorGroups, s.mentorGroupsErr
 }
 
 func (s *fakeAuthServer) GetUserByID(
-	context.Context, *authv1.UserID,
+	context.Context, *authv1.GetUserByIDRequest,
 ) (*authv1.UserInfoResponse, error) {
-	return s.user, nil
+	return s.user, s.userErr
 }
 
 func (s *fakeAuthServer) GetGroupTitleByID(
-	context.Context, *authv1.GroupID,
+	context.Context, *authv1.GetGroupTitleByIDRequest,
 ) (*authv1.GroupResponse, error) {
-	return s.group, nil
+	return s.group, s.groupErr
 }
 
 // newAuthServiceUnderFake подключает адаптер к fake auth через bufconn.
@@ -103,75 +118,42 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 func TestAuthService_GetLinkedUsers(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		resp    *authv1.LinkedUsersResponse
-		want    *entities.LinkedMentorAndStudent
-		wantErr error
-	}{
-		{
-			name: "student with mentor",
-			resp: &authv1.LinkedUsersResponse{
-				Recipient: mentorUserInfo,
-				Student:   studentUserInfo,
-				Error:     &authv1.Error{},
-			},
-			want: &entities.LinkedMentorAndStudent{
-				Mentor: &entities.User{
-					ID:       "mentor-id",
-					Name:     "mentor@kvs.ru",
-					Fullname: "Mentor",
-					Contacts: map[string]string{"email": "mentor@kvs.ru"},
-					GroupID:  "mentor-group-id",
-				},
-				Student: &entities.User{
-					ID:       "student-id",
-					Name:     "student@kvs.ru",
-					Fullname: "Student",
-					Contacts: map[string]string{"email": "student@kvs.ru"},
-					GroupID:  "group-id",
-				},
-			},
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		linkedUsers: &authv1.LinkedUsersResponse{
+			Recipient: mentorUserInfo,
+			Student:   studentUserInfo,
 		},
-		{
-			name: "auth error",
-			resp: &authv1.LinkedUsersResponse{
-				Error: &authv1.Error{Message: authErrorMessage},
-			},
-			wantErr: entities.ErrInternal,
+	})
+
+	got, err := svc.GetLinkedUsers(context.Background(), studentUserInfo.GetId())
+
+	require.NoError(t, err)
+	require.Equal(t, &entities.LinkedMentorAndStudent{
+		Mentor: &entities.User{
+			ID:       "mentor-id",
+			Name:     "mentor@kvs.ru",
+			Fullname: "Mentor",
+			Contacts: map[string]string{"email": "mentor@kvs.ru"},
+			GroupID:  "mentor-group-id",
 		},
-	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(it *testing.T) {
-			it.Parallel()
-
-			svc := newAuthServiceUnderFake(it, &fakeAuthServer{linkedUsers: tc.resp})
-
-			got, err := svc.GetLinkedUsers(context.Background(), studentUserInfo.GetId())
-
-			if tc.wantErr != nil {
-				require.ErrorIs(it, err, tc.wantErr)
-				require.ErrorContains(it, err, authErrorMessage)
-				require.Nil(it, got)
-				return
-			}
-
-			require.NoError(it, err)
-			require.Equal(it, tc.want, got)
-		})
-	}
+		Student: &entities.User{
+			ID:       "student-id",
+			Name:     "student@kvs.ru",
+			Fullname: "Student",
+			Contacts: map[string]string{"email": "student@kvs.ru"},
+			GroupID:  "group-id",
+		},
+	}, got)
 }
 
-// Ответ auth по D1: студент без ментора — пустой Recipient при пустом Error.
+// RD «Результат сессии без получателя»: студент без ментора — статус OK
+// с пустым recipient; исход не ошибка адаптера, предупреждение пишет cases.
 func TestAuthService_GetLinkedUsers_StudentWithoutMentor(t *testing.T) {
 	// Без t.Parallel(): тест подменяет slog.Default.
 	logs := captureLogs(t)
 
 	resp := &authv1.LinkedUsersResponse{
 		Student: studentUserInfo,
-		Error:   &authv1.Error{},
 	}
 	svc := newAuthServiceUnderFake(t, &fakeAuthServer{linkedUsers: resp})
 
@@ -182,94 +164,207 @@ func TestAuthService_GetLinkedUsers_StudentWithoutMentor(t *testing.T) {
 	require.NotContains(t, logs.String(), "level=ERROR")
 }
 
+func TestAuthService_GetMentorGroups(t *testing.T) {
+	t.Parallel()
+
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		mentorGroups: &authv1.GroupsResponse{
+			Groups: []*authv1.Group{{
+				Id:   "group-id",
+				Name: "Group 1",
+				Students: []*authv1.Student{{
+					Id:       "student-id",
+					Username: "student@kvs.ru",
+					Fullname: "Student",
+				}},
+			}},
+		},
+	})
+
+	got, err := svc.GetMentorGroups(context.Background(), "mentor-id")
+
+	require.NoError(t, err)
+	require.Equal(t, []entities.Student{{
+		ID:       "student-id",
+		Name:     "student@kvs.ru",
+		FullName: "Student",
+		Group:    entities.Group{ID: "group-id", Title: "Group 1"},
+	}}, got)
+}
+
 func TestAuthService_GetUserByID(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		resp    *authv1.UserInfoResponse
-		want    *entities.User
-		wantErr error
-	}{
-		{
-			name: "user found",
-			resp: &authv1.UserInfoResponse{User: mentorUserInfo},
-			want: &entities.User{
-				ID:       "mentor-id",
-				Name:     "mentor@kvs.ru",
-				Fullname: "Mentor",
-				Contacts: map[string]string{"email": "mentor@kvs.ru"},
-				GroupID:  "mentor-group-id",
-			},
-		},
-		{
-			name:    "auth error",
-			resp:    &authv1.UserInfoResponse{Error: &authv1.Error{Message: authErrorMessage}},
-			wantErr: entities.ErrInternal,
-		},
-	}
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		user: &authv1.UserInfoResponse{User: mentorUserInfo},
+	})
 
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(it *testing.T) {
-			it.Parallel()
+	got, err := svc.GetUserByID(context.Background(), mentorUserInfo.GetId())
 
-			svc := newAuthServiceUnderFake(it, &fakeAuthServer{user: tc.resp})
-
-			got, err := svc.GetUserByID(context.Background(), mentorUserInfo.GetId())
-
-			if tc.wantErr != nil {
-				require.ErrorIs(it, err, tc.wantErr)
-				require.ErrorContains(it, err, authErrorMessage)
-				require.Nil(it, got)
-				return
-			}
-
-			require.NoError(it, err)
-			require.Equal(it, tc.want, got)
-		})
-	}
+	require.NoError(t, err)
+	require.Equal(t, &entities.User{
+		ID:       "mentor-id",
+		Name:     "mentor@kvs.ru",
+		Fullname: "Mentor",
+		Contacts: map[string]string{"email": "mentor@kvs.ru"},
+		GroupID:  "mentor-group-id",
+	}, got)
 }
 
 func TestAuthService_GetGroupTitleByID(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name    string
-		resp    *authv1.GroupResponse
-		want    string
-		wantErr error
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		group: &authv1.GroupResponse{Group: &authv1.Group{Id: "group-id", Name: "Group 1"}},
+	})
+
+	got, err := svc.GetGroupTitleByID(context.Background(), "group-id")
+
+	require.NoError(t, err)
+	require.Equal(t, "Group 1", got)
+}
+
+// authStatuses — статус-код отказа auth → sentinel-ошибка reporting (D2, пункт 4).
+var authStatuses = []struct {
+	name    string
+	err     error
+	wantErr error
+}{
+	{
+		name:    "empty id",
+		err:     status.Error(codes.InvalidArgument, "id not set"),
+		wantErr: entities.ErrInvalidParam,
+	},
+	{
+		name:    "not found",
+		err:     status.Error(codes.NotFound, "not found"),
+		wantErr: entities.ErrNotFound,
+	},
+	{
+		name:    "storage failure",
+		err:     status.Error(codes.Internal, "storage failure"),
+		wantErr: entities.ErrInternal,
+	},
+	{
+		name:    "unavailable",
+		err:     status.Error(codes.Unavailable, "transport failure"),
+		wantErr: entities.ErrInternal,
+	},
+}
+
+// RD «Ответ auth без данных не приводит к падению»: каждая строка таблицы
+// проверяется на всех четырёх RPC адаптера.
+func TestAuthService_StatusErrors(t *testing.T) {
+	t.Parallel()
+
+	calls := []struct {
+		name   string
+		fake   func(err error) *fakeAuthServer
+		invoke func(svc *authservice.AuthService) error
 	}{
 		{
-			name: "group found",
-			resp: &authv1.GroupResponse{Group: &authv1.Group{Id: "group-id", Name: "Group 1"}},
-			want: "Group 1",
+			name: "GetLinkedUsers",
+			fake: func(err error) *fakeAuthServer {
+				return &fakeAuthServer{linkedUsersErr: err}
+			},
+			invoke: func(svc *authservice.AuthService) error {
+				_, err := svc.GetLinkedUsers(context.Background(), "student-id")
+				return err
+			},
 		},
 		{
-			name:    "auth error",
-			resp:    &authv1.GroupResponse{Error: &authv1.Error{Message: authErrorMessage}},
-			wantErr: entities.ErrInternal,
+			name: "GetMentorGroups",
+			fake: func(err error) *fakeAuthServer {
+				return &fakeAuthServer{mentorGroupsErr: err}
+			},
+			invoke: func(svc *authservice.AuthService) error {
+				_, err := svc.GetMentorGroups(context.Background(), "mentor-id")
+				return err
+			},
+		},
+		{
+			name: "GetUserByID",
+			fake: func(err error) *fakeAuthServer {
+				return &fakeAuthServer{userErr: err}
+			},
+			invoke: func(svc *authservice.AuthService) error {
+				_, err := svc.GetUserByID(context.Background(), "user-id")
+				return err
+			},
+		},
+		{
+			name: "GetGroupTitleByID",
+			fake: func(err error) *fakeAuthServer {
+				return &fakeAuthServer{groupErr: err}
+			},
+			invoke: func(svc *authservice.AuthService) error {
+				_, err := svc.GetGroupTitleByID(context.Background(), "group-id")
+				return err
+			},
 		},
 	}
 
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(it *testing.T) {
-			it.Parallel()
+	for _, call := range calls {
+		for _, tc := range authStatuses {
+			name := call.name + ": " + tc.name
+			t.Run(name, func(it *testing.T) {
+				it.Parallel()
 
-			svc := newAuthServiceUnderFake(it, &fakeAuthServer{group: tc.resp})
+				svc := newAuthServiceUnderFake(it, call.fake(tc.err))
 
-			got, err := svc.GetGroupTitleByID(context.Background(), "group-id")
+				err := call.invoke(svc)
 
-			if tc.wantErr != nil {
 				require.ErrorIs(it, err, tc.wantErr)
-				require.ErrorContains(it, err, authErrorMessage)
-				require.Empty(it, got)
-				return
-			}
-
-			require.NoError(it, err)
-			require.Equal(it, tc.want, got)
-		})
+				require.ErrorContains(it, err, status.Convert(tc.err).Message())
+			})
+		}
 	}
+}
+
+// RD «Auth недоступен»: соединение закрыто до вызова.
+func TestAuthService_AuthUnavailable(t *testing.T) {
+	t.Parallel()
+
+	lis := bufconn.Listen(1024 * 1024)
+	server := grpc.NewServer()
+	authv1.RegisterAuthServiceServer(server, &fakeAuthServer{})
+	go func() { _ = server.Serve(lis) }()
+	t.Cleanup(server.Stop)
+
+	svc, err := authservice.NewAuthService("passthrough:///"+lis.Addr().String(),
+		authservice.WithDialOptions(
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+				return lis.DialContext(ctx)
+			}),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+		),
+	)
+	require.NoError(t, err)
+
+	// Слушатель закрыт до вызова: bufconn.DialContext сразу возвращает ошибку.
+	lis.Close()
+
+	linked, err := svc.GetLinkedUsers(context.Background(), "student-id")
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.Nil(t, linked)
+}
+
+// RD «Ошибка адаптера хранит sentinel-ошибку и причину»: cases заворачивает
+// ошибку адаптера с сохранением цепочки.
+func TestAuthService_ErrorChain(t *testing.T) {
+	t.Parallel()
+
+	reason := "student with id 'student-id' not found"
+	svc := newAuthServiceUnderFake(t, &fakeAuthServer{
+		linkedUsersErr: status.Error(codes.NotFound, reason),
+	})
+
+	_, err := svc.GetLinkedUsers(context.Background(), "student-id")
+	require.ErrorIs(t, err, entities.ErrNotFound)
+
+	wrapped := errors.Wrap(err, "get linked users with auth client failure")
+
+	require.ErrorIs(t, wrapped, entities.ErrNotFound)
+	require.ErrorContains(t, wrapped, reason)
 }

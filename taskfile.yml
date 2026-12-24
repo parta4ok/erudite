@@ -2,6 +2,9 @@ version: "3"
 
 vars:
     SWAG_VERSION: v1.16.4
+    PROTOC_VERSION: 29.3
+    PROTOC_GEN_GO_VERSION: v1.36.6
+    PROTOC_GEN_GO_GRPC_VERSION: v1.5.1
 
 tasks:
     lint:
@@ -11,13 +14,38 @@ tasks:
     contracts:tools:
         desc: Install contract generation tools with pinned versions
         cmds:
+            - task: contracts:protoc
+            - go install google.golang.org/protobuf/cmd/protoc-gen-go@{{.PROTOC_GEN_GO_VERSION}}
+            - go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@{{.PROTOC_GEN_GO_GRPC_VERSION}}
             - go install github.com/swaggo/swag/cmd/swag@{{.SWAG_VERSION}}
+
+    contracts:protoc:
+        desc: Install protoc {{.PROTOC_VERSION}} from the official GitHub release into the go install bin directory
+        cmds:
+            - |
+                set -eu
+                case "$(go env GOOS)/$(go env GOARCH)" in
+                    linux/amd64)  target=linux-x86_64 ;;
+                    darwin/arm64) target=osx-aarch_64 ;;
+                    darwin/amd64) target=osx-x86_64 ;;
+                    *) echo "no official protoc archive for $(go env GOOS)/$(go env GOARCH)" >&2; exit 1 ;;
+                esac
+                bin_dir="$(go env GOBIN)"
+                [ -n "$bin_dir" ] || bin_dir="$(go env GOPATH)/bin"
+                mkdir -p "$bin_dir"
+                tmp="$(mktemp -d)"
+                curl -fsSL -o "$tmp/protoc.zip" "https://github.com/protocolbuffers/protobuf/releases/download/v{{.PROTOC_VERSION}}/protoc-{{.PROTOC_VERSION}}-${target}.zip"
+                unzip -o "$tmp/protoc.zip" bin/protoc -d "$tmp" >/dev/null
+                mv -f "$tmp/bin/protoc" "$bin_dir/protoc"
+                rm -rf "$tmp"
 
     grpc:generate:
         aliases: [proto]
         desc: Generate grpc files
         cmds:
-            - protoc --go_out=. --go-grpc_out=. ./api/grpc/v1/auth.proto
+            - |
+                bin_dir="$(go env GOBIN)"; [ -n "$bin_dir" ] || bin_dir="$(go env GOPATH)/bin"
+                PATH="$bin_dir:$PATH" protoc --go_out=. --go-grpc_out=. ./api/grpc/v1/auth.proto
 
     postgres:up:
         desc: Run Postgres service

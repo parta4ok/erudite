@@ -39,6 +39,14 @@ tasks:
                 mv -f "$tmp/bin/protoc" "$bin_dir/protoc"
                 rm -rf "$tmp"
 
+    contracts:check:
+        desc: Regenerate grpc and swagger contracts, fail when api/ drifted from sources
+        cmds:
+            - task: grpc:generate
+            - task: swag_gen
+            - git status --porcelain -- api/
+            - test -z "$(git status --porcelain -- api/)"
+
     grpc:generate:
         aliases: [proto]
         desc: Generate grpc files

@@ -30,4 +30,6 @@ runs:
 
         - name: Install Task
           shell: bash
-          run: sh -c "$(curl -sSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
+          run: |
+              go install github.com/go-task/task/v3/cmd/task@v3.53.1
+              echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"

@@ -172,7 +172,7 @@ func (srv *SessionServiceBase) CompleteSession(
 	}
 
 	if err = srv.storage.StoreSession(ctx, session); err != nil {
-		slog.Error("GetSessionResult", "error", err.Error())
+		slog.Error("StoreSession", "error", err.Error())
 		span.SetError(err)
 		return nil, errors.Wrap(err, "StoreSession")
 	}

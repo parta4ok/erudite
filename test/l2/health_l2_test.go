@@ -69,30 +69,16 @@ func fetchHealth(url string) (int, healthResponse, error) {
 	return resp.StatusCode, body, nil
 }
 
-func probeLiveOK(base string) error {
-	code, body, err := fetchHealth(base + "/health/live")
+func probeOK(base, path string) error {
+	code, body, err := fetchHealth(base + path)
 	if err != nil {
 		return err
 	}
 	if code != http.StatusOK {
-		return fmt.Errorf("GET %s/health/live: код %d, want 200", base, code)
+		return fmt.Errorf("GET %s%s: код %d, want 200", base, path, code)
 	}
 	if body.Status != "ok" {
-		return fmt.Errorf("GET %s/health/live: status %q, want %q", base, body.Status, "ok")
-	}
-	return nil
-}
-
-func probeReadyOK(base string) error {
-	code, body, err := fetchHealth(base + "/health/ready")
-	if err != nil {
-		return err
-	}
-	if code != http.StatusOK {
-		return fmt.Errorf("GET %s/health/ready: код %d, want 200", base, code)
-	}
-	if body.Status != "ok" {
-		return fmt.Errorf("GET %s/health/ready: status %q, want %q", base, body.Status, "ok")
+		return fmt.Errorf("GET %s%s: status %q, want %q", base, path, body.Status, "ok")
 	}
 	return nil
 }
@@ -157,8 +143,8 @@ func inspectField(t *testing.T, id, goTemplate string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// probeContainerHealth — неблокирующая проверка для поллинга: до появления
-// healthcheck у приложения (задача 5.4) inspect .State.Health падает ошибкой.
+// probeContainerHealth — неблокирующая проверка для поллинга: у контейнера
+// без healthcheck inspect .State.Health падает ошибкой.
 func probeContainerHealth(id, want string) error {
 	out, err := exec.Command("docker", "inspect", "--format", "{{.State.Health.Status}}", id).CombinedOutput()
 	if err != nil {
@@ -190,7 +176,7 @@ func waitForAllReady(t *testing.T) {
 	t.Helper()
 	for _, base := range healthBases {
 		waitFor(t, healthRestoreTimeout, "готовность "+base, func() error {
-			return probeReadyOK(base)
+			return probeOK(base, "/health/ready")
 		})
 	}
 }
@@ -206,7 +192,7 @@ func startService(t *testing.T, service string) {
 }
 
 // SH «Порт проверок состояния»: «Бизнес-порт не отдаёт проверки состояния».
-// Тест-охрана: зелёный и до wiring порта состояния, и после него.
+// Тест-охрана: проверки состояния остаются только на отдельном порту состояния.
 func TestHealthBusinessPorts(t *testing.T) {
 	businessPorts := []struct {
 		name     string
@@ -264,9 +250,9 @@ func TestHealthPostgresDown(t *testing.T) {
 	})
 
 	// Каскад не распространяется: reporting видит живость question, а не его готовность.
-	require.NoError(t, probeReadyOK(reportingHealthBase), "reporting не деградирует от чужой базы")
-	require.NoError(t, probeReadyOK(notificationHealthBase), "notificationhub не зависит от postgres")
-	require.NoError(t, probeLiveOK(questionHealthBase), "живость question не зависит от postgres")
+	require.NoError(t, probeOK(reportingHealthBase, "/health/ready"), "reporting не деградирует от чужой базы")
+	require.NoError(t, probeOK(notificationHealthBase, "/health/ready"), "notificationhub не зависит от postgres")
+	require.NoError(t, probeOK(questionHealthBase, "/health/live"), "живость question не зависит от postgres")
 
 	startService(t, "postgres")
 	waitForAllReady(t)
@@ -290,7 +276,7 @@ func TestHealthNatsDown(t *testing.T) {
 	}
 
 	for _, base := range healthBases {
-		require.NoErrorf(t, probeLiveOK(base), "%s: живость не зависит от nats", base)
+		require.NoErrorf(t, probeOK(base, "/health/live"), "%s: живость не зависит от nats", base)
 	}
 
 	authID := containerID(t, "auth_app")
@@ -317,7 +303,7 @@ func TestHealthAuthServiceDown(t *testing.T) {
 		return probeReadyDegraded(reportingHealthBase, "auth")
 	})
 
-	require.NoError(t, probeReadyOK(notificationHealthBase), "notificationhub не зависит от auth")
+	require.NoError(t, probeOK(notificationHealthBase, "/health/ready"), "notificationhub не зависит от auth")
 }
 
 // SH «Readiness»: «Сервис-зависимость не отвечает» — зависимость question.
@@ -334,8 +320,8 @@ func TestHealthQuestionServiceDown(t *testing.T) {
 		return probeReadyDegraded(reportingHealthBase, "question")
 	})
 
-	require.NoError(t, probeReadyOK(authHealthBase), "auth не зависит от question")
-	require.NoError(t, probeReadyOK(notificationHealthBase), "notificationhub не зависит от question")
+	require.NoError(t, probeOK(authHealthBase, "/health/ready"), "auth не зависит от question")
+	require.NoError(t, probeOK(notificationHealthBase, "/health/ready"), "notificationhub не зависит от question")
 }
 
 // SH «Оркестрация использует готовность»: «Старт стенда». Без подготовки:

@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"strings"
@@ -36,12 +35,9 @@ const (
 // процесса: Ready сообщает готовность, сообщение, опубликованное после
 // восстановления, доходит до обработчика.
 func TestReconnect_PortRecoversAfterOutage(t *testing.T) {
-	// В красном состоянии цикл выборки крутит «nats fetch failure» без паузы:
-	// за дедлайн накапливаются миллионы лог-строк, гасим логгер; после теста
-	// возвращаем прежний, чтобы не влиять на остальные тесты пакета.
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	// Логгер не глушим: пауза выборки ограничивает поток ошибок, а записи
+	// порта нужны в журнале L1. Замена дефолтного slog с restore не возвращает
+	// вывод пакета log — записи пакета пропадали до конца прогона (50a.19).
 
 	upstream := os.Getenv("TEST_NATS_CONN")
 	require.NotEmpty(t, upstream, "TEST_NATS_CONN is not set")

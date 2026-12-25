@@ -129,7 +129,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Any behavior or contract change starts with an OpenSpec change (proposal → specs → design → tasks). Pure bugfixes with a reproduction may go without a change.
 - OpenSpec owns WHAT (contracts, scenarios); beads (`bd`) owns execution (tasks, statuses, dependencies). Link them: bd task `external-ref: openspec:<change-id>`.
 - Planning boundary: `propose` creates artifacts only; implementation is a separate step (`apply`); archive the change after merge.
-- Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed; documentation affected by the change is updated in the same PR. Never claim done without running the checks.
+- Definition of Done: `go build ./...` + unit tests + relevant tagged tests are green; spec scenarios are verified against the implementation; on contract changes `task proto` / `task swagger` are run and generated files committed — in CI the `contracts` job fails if generated files under `api/` drifted from sources; locally before the PR run `task contracts:tools` (once) and `task contracts:check`; documentation affected by the change is updated in the same PR. Never claim done without running the checks.
 - If a requirement admits interpretations that affect behavior or contract: ask, do not assume.
 - Spec = tests: for mechanical changes (renames, response codes) scenarios are not written in prose — the brief carries a contract table and the engineer writes tests against it.
 - New dependencies (go.mod changes) require user approval with justification.

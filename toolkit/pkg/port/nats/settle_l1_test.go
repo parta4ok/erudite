@@ -13,6 +13,8 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parta4ok/kvs/toolkit/pkg/testlogs"
 )
 
 // l1Delivery — одна доставка: момент вызова обработчика и её номер.
@@ -175,7 +177,7 @@ func TestPort_TemporaryErrorRetriedAfterFirstPause(t *testing.T) {
 // Ошибка с ErrTerminal (RD «Окончательные исходы события», исход порта):
 // подтверждение с первого раза и Error в журнале, повторной доставки нет.
 func TestPort_TerminalErrorAckedWithoutRedelivery(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	env := newL1Env(t, 0)
 
 	var mu sync.Mutex
@@ -208,7 +210,7 @@ func TestPort_TerminalErrorAckedWithoutRedelivery(t *testing.T) {
 	require.Len(t, got, 1)
 	mu.Unlock()
 
-	require.True(t, logContains(logs.String(), "level=ERROR", env.subject,
+	require.True(t, testlogs.LogContains(logs.String(), "level=ERROR", env.subject,
 		"group not found", "attempt=1"),
 		"expected Error record with subject, reason and attempt")
 
@@ -427,7 +429,7 @@ func TestPort_StopTimeoutLeavesMessageUnackedAndRedelivered(t *testing.T) {
 // отписки: Unsubscribe по закрытому соединению возвращает ErrConnectionClosed —
 // это не ошибка остановки.
 func TestPort_StopAfterConnectionClosedNoUnsubscribeErrorLog(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	env := newL1Env(t, 0)
 
 	p, cancel, startErr := env.startPort(t, func(*nats.Msg) error { return nil })
@@ -438,6 +440,6 @@ func TestPort_StopAfterConnectionClosedNoUnsubscribeErrorLog(t *testing.T) {
 	awaitStartErr(t, startErr) // Start вышел — соединение закрыто
 
 	require.NoError(t, p.Stop(context.Background()))
-	require.False(t, logContains(logs.String(), "level=ERROR", "nats unsubscribe failure"),
+	require.False(t, testlogs.LogContains(logs.String(), "level=ERROR", "nats unsubscribe failure"),
 		"unsubscribe on closed connection must not be logged as error")
 }

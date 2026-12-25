@@ -1,38 +1,43 @@
 # Tasks: complete-authorization
 
-Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато.
+Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато. Группы соответствуют PR (`SPLIT-PLAN.md`): 1 — PR A, 2–3 — PR B, 4 — PR C. Нумерация задач прежнего перечня сохранена. Задача «4.4 пустой `aud`» снята — поглощена багом `study_platform-ckq` (PR #124); задачи «5.x Проверка» стали гейтами каждого PR (1.5, 3.8, 4.5), «5.4 git grep» вошла в 4.1. Задачи с пометкой «по решению владельца» выполняются только по соответствующей развилке (`REVIEW.md`).
 
-## 1. Типизированные команды
+Гейты PR — `go build ./...`, `go test ./...`, `task lint`, `task contracts:check`, `task l1_test`, `task l2_test`. В каждой задаче, задевающей `auth/internal/entities`, `cases/common`, `cases`, — `go generate ./auth/...`: CI дрейф моков не проверяет.
 
-- [ ] 1.1 `entities.Command[T]`: `Exec(ctx) (T, error)`; `CommandResult` удалён; каждая команда возвращает конкретный тип (`*Session` для signin с полем `Token`, `*User`, `[]*Group`, `string` для group title и т.д.)
-- [ ] 1.2 `cases.CommandFactory` возвращает конкретные команды; мок `cases/testdata/command_factory.go` перегенерирован
-- [ ] 1.3 Обработчики HTTP и gRPC, адаптер `introspector`: убрать `res.Success`/type assertion; ошибки → `httpx.Error` / статус-коды
+## 1. PR A — типизированные команды (видимое поведение не меняется)
 
-## 2. Целостность данных
+- [ ] 1.1 `entities.Command[T]`: `Exec(ctx) (T, error)`; `CommandResult` удалён; каждая команда возвращает тип сегодняшнего `Payload` (`*Session` для signin с полем `Token`, `*User`, `[]*Group`, `string` для заголовка группы и т.д.), текст `Message`, попадающий в ответ, — полем результата; `Success` удалён. Проверка: `go build ./...`; `go generate ./auth/...` — мок `auth/internal/entities/testdata/command.go` перегенерирован как `MockCommand[T]`
+- [ ] 1.2 `cases.CommandFactory`: каждый метод возвращает `Command[T]` с типом своей команды (design D6); мок `auth/internal/cases/testdata/command_factory.go` перегенерирован; `cases/command_factory_test.go` переписан. Проверка: `go test ./auth/internal/cases/...`
+- [ ] 1.3 Обработчики HTTP и gRPC, `adapter/introspector`: убрать `res.Success` и развёртку результата; проверки `res == nil` (баг `study_platform-9qt`, PR #127) удалены вместе с их табличным тестом; перевод ошибки в код (`statusMap`, `commandStatus`) не трогается. Проверка: `server_test.go`, `fields_test.go`, `write_error_test.go`, `port/grpc/private/server_test.go` на моках `MockCommand[T]` — тела успешных ответов и коды ошибок прежние
+- [ ] 1.4 (по решению владельца — развилка 6) `SignInCommand`: при неизвестном пользователе холостое сравнение пароля с фиксированным хэшем; сравнение — поле-функция команды; требование «Отказ signin» — дельта `specs/auth-http-access/spec.md`. Проверка: unit-тест «неизвестное имя → сравнение вызвано, результат `ErrInvalidPassword`»
+- [ ] 1.5 Гейты PR A: `go build ./...`, `go test ./...`, `task lint`, `task contracts:check`, `task l1_test`, `task l2_test` — зелёные; дифф `api/http/v1/auth/swagger.json` и `test/l2` пуст
 
-- [ ] 2.1 Миграция `unique_users`: `CREATE UNIQUE INDEX` на `auth.users (uid)` и `(name)`; up-миграция падает при существующих дубликатах (без авто-очистки); down удаляет индексы
-- [ ] 2.2 `StoreUser`: удалён `SELECT ... FOR check`; `pgconn.PgError` `23505` → `ErrAlreadyExists`; `UpdateUser`: то же для `name`; `AddUserCommand`: удалён предварительный `GetUserByUsername`
-- [ ] 2.3 L1-тесты: дубль `uid`/`name` → `ErrAlreadyExists`; дубль `name` при `UpdateUser` → `ErrAlreadyExists`
+## 2. PR B — целостность данных (после утверждения спеки владельцем)
 
-## 3. Валидация и guards
+- [ ] 2.1 Миграция `unique_users`: up начинается блоком `DO $$ … $$` — при дублях `uid` или `name` `RAISE EXCEPTION` с их числом, без значений; затем `UNIQUE (uid)`, `UNIQUE (name)`, `DROP INDEX uid_idx`; down снимает ограничения и возвращает `uid_idx` в виде миграции `1767332411`. Проверка: `task l1_test` катит миграцию на пустой базе; на базе с дублем up падает с числом дублей (проверка на стенде, «Миграция и выкладка» в `design.md`)
+- [ ] 2.2 Storage: в `StoreUser` удалена проверка перед вставкой (`storage.go:261-273`); `pgconn.PgError` `23505` → `ErrAlreadyExists` (`:292-296`), в `UpdateUser` то же для `name` (`:389-395`); `23503` (FK `users.group_id`) → `ErrNotFound`; в `AddUserCommand` удалён предварительный `GetUserByUsername`. Проверка: unit-тесты команд; L1 — задача 2.3
+- [ ] 2.3 L1 storage: `TestStorage_StoreUser` (`storage_test.go:70-90`) расширяется — дубль `uid` и дубль `name` → `ErrAlreadyExists`; дубль `name` при `UpdateUser`; параллельные вставки с одинаковым `name` — ровно одна успешна; FK `users.group_id` → `ErrNotFound`. Проверка: `task l1_test`
+- [ ] 2.4 (по решению владельца — развилка 7) `AddGroup` в storage: ошибка вставки `23505` (занятый `title`) → `ErrAlreadyExists` вместо `ErrInternal` (`storage.go:557-563`). Проверка: L1 «дубль `title` → `ErrAlreadyExists`»; L2 — строка 9 контрактной таблицы
 
-- [ ] 3.1 `toolkit/pkg/accessor`: `IsKnownRight(string) bool`, `KnownRights() []string`; depguard/AGENTS.md: `cases` может импортировать `toolkit/pkg/accessor`
-- [ ] 3.2 `AddUserCommand`, `UpdateUserCommand`: неизвестное право → `ErrInvalidParam`; пароль < 8 символов → `ErrUnprocessibleEntity` (новая sentinel-ошибка в `entities`), при обновлении — только если пароль передан
-- [ ] 3.3 `DeleteUserCommand`, `UpdateUserCommand`: guard последнего администратора (`ErrLastAdmin`, транзакция с `FOR UPDATE` на цели); storage: `CountUsersWithRight(ctx, right) (int, error)`, `RemoveUser`/`UpdateUser` — в транзакции с блокировкой строки
-- [ ] 3.4 `AddGroupCommand`: `linked_id` существует и имеет `mentor`, иначе `ErrInvalidParam`; `AddUserCommand`/`UpdateUserCommand`: `group_id` существует, иначе `ErrNotFound`; FK violation в storage → `ErrNotFound`
-- [ ] 3.5 `httpx`: `ErrLastAdmin` → 409, `ErrUnprocessibleEntity` → 422
-- [ ] 3.6 Unit-тесты команд: каждое правило — негативный и позитивный кейс
+## 3. PR B — валидация и guards
 
-## 4. Секреты
+- [ ] 3.1 Словарь прав — опция фабрики (развилка 1): тип-значение `RightsVocabulary` в `cases/command` (известные имена, имена прав `admin` и `mentor`); `cases.WithRightsVocabulary(…)` и его проверка в `NewCommandFactory`; словарь параметром у конструкторов `AddUser`, `UpdateUser`, `DeleteUser`, `AddGroup`; wiring `auth/pkg/application` собирает из констант `accessor`; toolkit, `AGENTS.md`, `.golangci.yml` не меняются. Проверка: `cases/command_factory_test.go` — пустой список, `admin` или `mentor` вне списка → `ErrInvalidParam`; `task lint` зелёный
+- [ ] 3.2 `AddUserCommand`, `UpdateUserCommand`: неизвестное право → `ErrInvalidParam`; новый sentinel `ErrUnprocessableEntity` в `entities/errors.go`; `MinPasswordLength = 8` и правило пароля в `entities`; создание — пустой пароль 400 как сегодня, 1–7 символов → `ErrUnprocessableEntity`; обновление — пароль не передан: не меняется, передан короче 8, включая пустой → `ErrUnprocessableEntity` (команда различает «не передан» и «передан пустым»). Проверка: unit-тесты команд — негативный и позитивный кейс на каждое правило
+- [ ] 3.3 Последний администратор (развилки 2, 3): `RemoveUser(ctx, userID, protectedRight)` и `UpdateUser(ctx, user, protectedRight)` в `cases/common.Storage` и моке — одна транзакция, блокирующий запрос «строка цели и все носители права, `ORDER BY uid FOR UPDATE`», счёт по выбранным строкам, отказ → `ErrInvalidState`; команды передают имя права `admin`. Проверка: unit-тесты команд — `ErrInvalidState` от хранилища возвращается с сохранением цепочки; L1 — две конкурирующие транзакции над разными администраторами: ровно одна успешна, вторая → `ErrInvalidState`, один администратор остаётся
+- [ ] 3.4 `AddGroupCommand`: `mentor_id` не найден → `ErrNotFound` (развилка 5); найден без права `mentor` → `ErrUnprocessableEntity`; `AddUserCommand`, `UpdateUserCommand`: несуществующий `group_id` → `ErrNotFound`; базовый L1 на `AddGroup` (сегодня нет). Проверка: unit-тесты команд, `task l1_test`
+- [ ] 3.5 `statusMap` auth (`port/http/public/server.go:35-41`): строка `ErrUnprocessableEntity` → 422; строки `ErrAlreadyExists` → 409 и `ErrInvalidState` → 409 — как в таблице спеки (`ErrAlreadyExists` есть, `:40`; `ErrInvalidState` добавляется, если отсутствует); `toolkit/pkg/httpx` не меняется. Проверка: тест обработчика — завёрнутая `ErrUnprocessableEntity` → 422 с `err_msg: "unprocessable entity"`
+- [ ] 3.6 Unit-тесты команд переписаны под новые сигнатуры: `add_user_command_test.go` (6 кейсов), `update_user_command_test.go` (4), `delete_user_command_test.go` (2), `add_group_command_test.go` (3) — каждое правило задач 3.1–3.4 негативным и позитивным кейсом. Проверка: `go test ./auth/internal/cases/...`
+- [ ] 3.7 Контракт и документация: аннотации сваггера — новые 404, 409, 422 у `add-user`, `update-user`, `delete-user`, `add-group`; `task swag_gen` — `api/http/v1/auth/swagger.json` в том же PR; `readme.md:72` — права проверяются по словарю, правило последнего администратора, пароль от 8 символов, занятое название группы — 409 (развилка 7). Проверка: `task contracts:check` зелёный
+- [ ] 3.8 Гейты PR B: `go build ./...`, `go test ./...`, `task lint`, `task contracts:check`, `task l1_test`, `task l2_test` — зелёные; L2 `test/l2/auth_l2_test.go` — строки 1–13 контрактной таблицы в `design.md`; тест последнего администратора идёт последним и не восстанавливает стенд
 
-- [ ] 4.1 `auth/internal/adapter/config`: `AUTH_JWT_SECRET`, `AUTH_POSTGRES_CONNECTION` через `AutomaticEnv`; пустые → ошибка старта; `deployment/auth.yaml` без `jwt.secret` и `postgres.connection`
-- [ ] 4.2 `.env.example` (новый, в `gitignore` остаётся `.env`): `AUTH_JWT_SECRET=`, `AUTH_POSTGRES_DSN=`, `MAIL_PASSWORD=`, `TG_BOT_TOKEN=`; compose передаёт переменные приложениям через `env_file`
-- [ ] 4.3 taskfile-задачи локального запуска (`run_auth_local` и др.) документируют необходимые переменные
-- [ ] 4.4 `jwt_provider.NewProvider`: пустой `aud` → ошибка старта `ErrInvalidParam` + unit-тест (закрывает study_platform-ckq)
+## 4. PR C — секреты (существует только по развилке 4 «оставить здесь»)
 
-## 5. Проверка
+- [ ] 4.1 `auth/internal/adapter/config`: `AutomaticEnv` и префикс `AUTH` с `SetEnvKeyReplacer(".", "_")`; имена по схеме kkk.7 — `AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN` (DSN привязан к ключу `postgres.connection` явно); пустые значения — ошибка старта, как сегодня (`jwt_provider/provider.go:26-28`, `storage.go:38-40`); `deployment/auth.yaml` без `jwt.secret` и `postgres.connection`. Проверка: unit-тест конфига через `t.Setenv` — без переменной и с пустой ошибка до портов; `git grep -l erudite_secret -- . ':!openspec'` — пусто
+- [ ] 4.2 `.env.example` (новый; `.env` остаётся в `.gitignore`): `AUTH_JWT_SECRET=`, `AUTH_STORAGE_POSTGRES_DSN=`, `MAIL_PASSWORD=`, `TG_BOT_TOKEN=` — список сверен со схемой kkk.7; compose передаёт переменные приложениям через `env_file`. Проверка: стенд L2 поднимается с файлом
+- [ ] 4.3 taskfile-задачи локального запуска (`run_auth_local`, `taskfile.yml:192-195`) документируют необходимые переменные. Проверка: команда из документации запускается как записано
+- [ ] 4.5 Гейты PR C: `go build ./...`, `go test ./...`, `task lint`, `task contracts:check`, `task l1_test`, `task l2_test` — зелёные; дифф L2 пуст
 
-- [ ] 5.1 `go build ./... && go test ./... && golangci-lint run` — зелёные
-- [ ] 5.2 `task l1_test` (миграция накатывается на тестовую БД) — зелёный
-- [ ] 5.3 L2: неизвестное право → 400; дубль имени → 409; удаление последнего admin → 409; несуществующая группа → 404; короткий пароль → 422; старт auth без `AUTH_JWT_SECRET` → ошибка
-- [ ] 5.4 `git grep erudite_secret` — пусто
+## Workflow follow-up
+
+- После ответов владельца на развилки 1–7 (`REVIEW.md`) убрать из артефактов ветки, которые не выбраны: при переносе секретов в kkk.7 — перенести требование «Секреты из окружения» и задачи 4.1–4.3, 4.5 в `unify-config-observability` и снять зависимость `kkk.7 → kkk.4`; при отдельном баге для развилки 6 — убрать дельту `auth-http-access` с задачей 1.4; для развилки 7 — задачу 2.4 с требованием «Уникальность группы».
+- Заархивировать change после слияния PR A и B (и C, если остаётся); `openspec validate --all --strict` зелёный.

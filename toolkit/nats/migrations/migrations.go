@@ -164,7 +164,10 @@ func (m *ConsumerMigration) Rollback(ctx context.Context, js nats.JetStreamConte
 	slog.Info("Deleting consumer",
 		"stream", m.StreamName, "consumer", m.ConsumerConfig.Name)
 	err := js.DeleteConsumer(m.StreamName, m.ConsumerConfig.Name)
-	if err != nil && !errors.Is(err, nats.ErrConsumerNotFound) {
+	// Отсутствующий стрим включает отсутствие потребителя: down после down
+	// или down без предшествующего up — не ошибка, откат идемпотентен.
+	if err != nil && !errors.Is(err, nats.ErrConsumerNotFound) &&
+		!errors.Is(err, nats.ErrStreamNotFound) {
 		return errors.Wrapf(err, "failed to delete consumer %s from stream %s",
 			m.ConsumerConfig.Name, m.StreamName)
 	}

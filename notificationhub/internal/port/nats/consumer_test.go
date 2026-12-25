@@ -64,8 +64,8 @@ func TestConsumer_HandleMessage_ReportReady(t *testing.T) {
 		})
 
 	data := marshalEvent(t, eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "<html>отчёт с ФИО студента</html>",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",
@@ -113,8 +113,8 @@ func TestConsumer_HandleMessage_ReportSendError(t *testing.T) {
 	svc.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(entities.ErrInternal)
 
 	data := marshalEvent(t, eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "<html>отчёт с ФИО студента</html>",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",
@@ -189,8 +189,8 @@ func TestConsumer_HandleMessage_UnsupportedVersion(t *testing.T) {
 	consumer, _ := newConsumer(t)
 
 	env, err := eventsv1.NewEnvelope(eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "секретный отчёт",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",

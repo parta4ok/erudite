@@ -21,7 +21,8 @@ var (
 
 // messagePublisher — шов для тестов: адаптеру достаточно публиковать байты на субъект.
 type messagePublisher interface {
-	Publish(ctx context.Context, subject string, message []byte) error
+	Publish(ctx context.Context, subject string, message []byte,
+		opts ...publisher.PublishOpt) error
 }
 
 type Publisher struct {
@@ -73,7 +74,12 @@ func (p *Publisher) ReportEvent(ctx context.Context, event entities.Event) error
 		return err
 	}
 
-	if err = p.pub.Publish(ctx, subject, message); err != nil {
+	var pubOpts []publisher.PublishOpt
+	if id := event.DedupID(); id != "" {
+		pubOpts = append(pubOpts, publisher.WithMsgID(id))
+	}
+
+	if err = p.pub.Publish(ctx, subject, message, pubOpts...); err != nil {
 		if errors.Is(err, publisher.ErrInternal) {
 			err = errors.Wrapf(entities.ErrInternal, "publish failure: %v", err)
 		}

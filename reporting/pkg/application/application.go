@@ -66,9 +66,32 @@ func (app *App) Start() {
 		WithPort(app.initHealthPort(consumerPort)).
 		Build()
 
-	if err := baseApp.RunAndAwait(context.Background()); err != nil {
+	if err := runAndStop(context.Background(), baseApp, service); err != nil {
 		app.panic(err)
 	}
+}
+
+// runner — шов остановки приложения: базовое приложение без портов.
+type runner interface {
+	RunAndAwait(ctx context.Context) error
+}
+
+// stopper — шов остановки сервиса: доработка задач HTTP-пути.
+type stopper interface {
+	Stop() error
+}
+
+// runAndStop останавливает сервис после возврата RunAndAwait в любом исходе:
+// порты к этому моменту остановлены, новых задач нет — принятая в очередь
+// задача отчёта по пройденным темам дорабатывается.
+func runAndStop(ctx context.Context, app runner, svc stopper) error {
+	runErr := app.RunAndAwait(ctx)
+
+	if err := svc.Stop(); err != nil {
+		slog.Error("reporting service stop failure", "error", err.Error())
+	}
+
+	return runErr
 }
 
 func (app *App) initHealthPort(consumer *natsport.Port) *health.Port {

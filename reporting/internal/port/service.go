@@ -8,6 +8,9 @@ import (
 
 //go:generate mockgen -source=service.go -destination=./testdata/service.go -package=testdata
 type Service interface {
-	DeliverySessionResult(ctx context.Context, session *entities.SessionResult) error
+	ProcessSessionResult(ctx context.Context, session *entities.SessionResult, reportID string) error
 	GetPassedTopicsByGroups(ctx context.Context, mentorID string) error
+	// Stop останавливает сервис: очередь задач HTTP-пути дорабатывается
+	// (приложение вызывает Stop после остановки портов).
+	Stop() error
 }

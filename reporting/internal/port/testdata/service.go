@@ -41,20 +41,6 @@ func (m *MockService) EXPECT() *MockServiceMockRecorder {
 	return m.recorder
 }
 
-// DeliverySessionResult mocks base method.
-func (m *MockService) DeliverySessionResult(ctx context.Context, session *entities.SessionResult) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeliverySessionResult", ctx, session)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// DeliverySessionResult indicates an expected call of DeliverySessionResult.
-func (mr *MockServiceMockRecorder) DeliverySessionResult(ctx, session any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeliverySessionResult", reflect.TypeOf((*MockService)(nil).DeliverySessionResult), ctx, session)
-}
-
 // GetPassedTopicsByGroups mocks base method.
 func (m *MockService) GetPassedTopicsByGroups(ctx context.Context, mentorID string) error {
 	m.ctrl.T.Helper()
@@ -67,4 +53,32 @@ func (m *MockService) GetPassedTopicsByGroups(ctx context.Context, mentorID stri
 func (mr *MockServiceMockRecorder) GetPassedTopicsByGroups(ctx, mentorID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPassedTopicsByGroups", reflect.TypeOf((*MockService)(nil).GetPassedTopicsByGroups), ctx, mentorID)
+}
+
+// ProcessSessionResult mocks base method.
+func (m *MockService) ProcessSessionResult(ctx context.Context, session *entities.SessionResult, reportID string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ProcessSessionResult", ctx, session, reportID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ProcessSessionResult indicates an expected call of ProcessSessionResult.
+func (mr *MockServiceMockRecorder) ProcessSessionResult(ctx, session, reportID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessSessionResult", reflect.TypeOf((*MockService)(nil).ProcessSessionResult), ctx, session, reportID)
+}
+
+// Stop mocks base method.
+func (m *MockService) Stop() error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Stop")
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Stop indicates an expected call of Stop.
+func (mr *MockServiceMockRecorder) Stop() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Stop", reflect.TypeOf((*MockService)(nil).Stop))
 }

@@ -20,7 +20,8 @@ var (
 
 // messagePublisher — шов для тестов: адаптеру достаточно публиковать байты на субъект.
 type messagePublisher interface {
-	Publish(ctx context.Context, subject string, message []byte) error
+	Publish(ctx context.Context, subject string, message []byte,
+		opts ...publisher.PublishOpt) error
 }
 
 type Publisher struct {

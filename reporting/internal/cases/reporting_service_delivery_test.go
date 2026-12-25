@@ -19,12 +19,13 @@ import (
 )
 
 const (
-	// studentID — студент задачи, которая проверяется тестом.
+	// studentID — студент события, которое проверяется тестом.
 	studentID = "student-id"
-	// nextStudentID — маркерная задача: её отчёт подтверждает, что воркер продолжил работу.
+	// nextStudentID — маркер: отчёт этого студента подтверждает, что обработка продолжилась.
 	nextStudentID = "next-student-id"
 
-	authFailureMessage = "get linked users failure"
+	authFailureMessage   = "get linked users failure"
+	groupNotFoundMessage = "group not found"
 )
 
 // lockedBuffer: лог пишут горутины воркера и обработчика ошибок.
@@ -58,7 +59,7 @@ func captureLogs(t *testing.T) *lockedBuffer {
 	return logs
 }
 
-// hasLogRecord сообщает, есть ли в логе запись, содержащая все подстроки wants.
+// hasLogRecord сообщает, есть ли в логе запись, содержащую все подстроки wants.
 func hasLogRecord(logs string, wants ...string) bool {
 	for _, record := range strings.Split(logs, "\n") {
 		found := true
@@ -78,11 +79,13 @@ func hasLogRecord(logs string, wants ...string) bool {
 	return false
 }
 
-// newDeliveryTestService возвращает сервис с одним воркером (задачи выполняются по порядку)
-// и моками, настроенными на корректный отчёт сессии студента nextStudentID; delivered
-// закрывается, когда этот отчёт отправлен. Ожидания проверяемой задачи задаёт тест.
-func newDeliveryTestService(t *testing.T) (
-	*cases.ReportingService, *testdata.MockAuthClient, <-chan struct{},
+// newSessionService возвращает сервис с одним воркером и моками зависимостей;
+// ожидания задаёт тест.
+func newSessionService(t *testing.T) (
+	*cases.ReportingService,
+	*testdata.MockAuthClient,
+	*testdata.MockMessageBroker,
+	*entitiesTestdata.MockRepresenter,
 ) {
 	t.Helper()
 
@@ -94,28 +97,31 @@ func newDeliveryTestService(t *testing.T) (
 	questionClient := testdata.NewMockQuestionClient(ctrl)
 	representer := entitiesTestdata.NewMockRepresenter(ctrl)
 
-	authClient.EXPECT().GetLinkedUsers(gomock.Any(), nextStudentID).Return(
-		&entities.LinkedMentorAndStudent{
-			Mentor:  &entities.User{ID: "mentor-id", Name: "mentor@kvs.ru", Fullname: "Mentor"},
-			Student: &entities.User{ID: nextStudentID, Name: "next@kvs.ru", Fullname: "Next Student", GroupID: "group-id"},
-		}, nil)
-	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").Return("Group 1", nil)
-	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
-
-	delivered := make(chan struct{}, 1)
-	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(context.Context, entities.Event) error {
-			delivered <- struct{}{}
-			return nil
-		})
-
 	service, err := cases.NewReportingService(
 		broker, representer, "json", authClient, questionClient, 1, 10, time.Second*3,
 	)
 	require.NoError(t, err)
-	t.Cleanup(func() { service.Stop() })
+	t.Cleanup(func() { _ = service.Stop() })
 
-	return service, authClient, delivered
+	return service, authClient, broker, representer
+}
+
+func linkedStudent(userID string) *entities.LinkedMentorAndStudent {
+	return &entities.LinkedMentorAndStudent{
+		Mentor:  &entities.User{ID: "mentor-id", Name: "mentor@kvs.ru", Fullname: "Mentor"},
+		Student: &entities.User{ID: userID, Fullname: "Student", GroupID: "group-id"},
+	}
+}
+
+// expectSessionPipeline настраивает моки до публикации отчёта по сессии студента userID.
+func expectSessionPipeline(
+	authClient *testdata.MockAuthClient,
+	representer *entitiesTestdata.MockRepresenter,
+	userID string,
+) {
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), userID).Return(linkedStudent(userID), nil)
+	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").Return("Group 1", nil)
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
 }
 
 func awaitDelivered(t *testing.T, delivered <-chan struct{}) {
@@ -124,7 +130,7 @@ func awaitDelivered(t *testing.T, delivered <-chan struct{}) {
 	select {
 	case <-delivered:
 	case <-time.After(5 * time.Second):
-		require.Fail(t, "next task did not reach ReportEvent")
+		require.Fail(t, "report did not reach ReportEvent")
 	}
 }
 
@@ -146,70 +152,222 @@ func newSessionResult(t *testing.T, userID string) *entities.SessionResult {
 	return session
 }
 
-func deliverSessions(t *testing.T, service *cases.ReportingService) {
-	t.Helper()
-
-	ctx := context.Background()
-	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(t, studentID)))
-	require.NoError(t, service.DeliverySessionResult(ctx, newSessionResult(t, nextStudentID)))
-}
-
-func TestReportingService_DeliverySessionResult_StudentWithoutMentor(t *testing.T) {
-	// Без t.Parallel(): тест подменяет slog.Default.
-	logs := captureLogs(t)
-
-	service, authClient, delivered := newDeliveryTestService(t)
-
-	// Отчёт не формируется: вызовы после GetLinkedUsers не ожидаются.
-	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).Return(nil, entities.ErrNotFound)
-
-	deliverSessions(t, service)
-
-	awaitDelivered(t, delivered)
-
-	require.True(t, hasLogRecord(logs.String(), "level=WARN", "user_id="+studentID),
-		"expected Warn record with user_id")
-	// Запись Error делает обработчик ошибок в своей горутине — даём ему время.
-	require.Never(t, func() bool {
-		return hasLogRecord(logs.String(), "level=ERROR")
-	}, 100*time.Millisecond, 10*time.Millisecond, "expected no Error record")
-}
-
-// Охрана условия D5: терминальный исход не поглощает отказ auth.
-func TestReportingService_DeliverySessionResult_AuthFailure(t *testing.T) {
-	// Без t.Parallel(): тест подменяет slog.Default.
-	logs := captureLogs(t)
-
-	service, authClient, delivered := newDeliveryTestService(t)
+// RD «Подтверждение после обработки»: «Auth недоступен при первой доставке» и
+// «Reporting запущен раньше auth» — сбой вызова auth возвращается вызывающему
+// как временная ошибка; цепочка sentinel-ошибки и причина сохраняются
+// (требование «Ошибка адаптера хранит sentinel-ошибку и причину»).
+func TestReportingService_ProcessSessionResult_AuthFailure(t *testing.T) {
+	service, authClient, _, _ := newSessionService(t)
 
 	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).
 		Return(nil, errors.Wrap(entities.ErrInternal, authFailureMessage))
 
-	deliverSessions(t, service)
+	err := service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), "")
 
-	awaitDelivered(t, delivered)
-
-	// Задача вернула ошибку, и она ушла в канал ошибок: её записал обработчик ошибок
-	// (в своей горутине). Прямая запись в задаче содержит тот же текст, поэтому
-	// ищем запись с сообщением обработчика.
-	require.Eventually(t, func() bool {
-		return hasLogRecord(logs.String(), "level=ERROR", `msg="error message"`, authFailureMessage)
-	}, 5*time.Second, 10*time.Millisecond, "expected the failed task error to reach the error handler")
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.Contains(t, err.Error(), authFailureMessage)
+	require.False(t, entities.IsFinal(err))
 }
 
-func TestReportingService_WorkerSurvivesTaskPanic(t *testing.T) {
-	// Без t.Parallel(): тест подменяет slog.Default.
-	logs := captureLogs(t)
+// RD «Подтверждение после обработки»: «Публикация отчёта не удалась» —
+// ошибка брокера возвращается вызывающему как временная.
+func TestReportingService_ProcessSessionResult_BrokerFailure(t *testing.T) {
+	service, authClient, broker, representer := newSessionService(t)
 
-	service, authClient, delivered := newDeliveryTestService(t)
+	expectSessionPipeline(authClient, representer, studentID)
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).
+		Return(errors.Wrap(entities.ErrInternal, "report event failure"))
 
-	const panicValue = "task panicked: boom"
+	err := service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), "")
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.False(t, entities.IsFinal(err))
+}
+
+// RD «Окончательные исходы события»: «Группа не найдена» — ErrNotFound,
+// исход окончательный.
+func TestReportingService_ProcessSessionResult_GroupNotFound(t *testing.T) {
+	service, authClient, _, _ := newSessionService(t)
+
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).
+		Return(linkedStudent(studentID), nil)
+	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").
+		Return("", errors.Wrap(entities.ErrNotFound, groupNotFoundMessage))
+
+	err := service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), "")
+
+	require.ErrorIs(t, err, entities.ErrNotFound)
+	require.Contains(t, err.Error(), groupNotFoundMessage)
+	require.True(t, entities.IsFinal(err))
+}
+
+// RD «Окончательные исходы события»: «Событие невалидно по домену» —
+// событие с темами и пустым списком вопросов отвергается конструктором
+// домена, исход окончательный.
+func TestReportingService_ProcessSessionResult_EventInvalidByDomain(t *testing.T) {
+	service, authClient, _, _ := newSessionService(t)
+
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).
+		Return(linkedStudent(studentID), nil)
+	authClient.EXPECT().GetGroupTitleByID(gomock.Any(), "group-id").Return("Group 1", nil)
+
+	session := &entities.SessionResult{
+		UserID:     studentID,
+		UserName:   "Student Name",
+		GroupTitle: "Group 1",
+		Topics:     []string{"topic1"},
+		Status:     entities.SessionStatusPassed,
+		Score:      85,
+	}
+
+	err := service.ProcessSessionResult(context.Background(), session, "")
+
+	require.ErrorIs(t, err, entities.ErrInvalidParam)
+	require.True(t, entities.IsFinal(err))
+}
+
+// RD «Окончательные исходы события»: «Иная ошибка — временная» —
+// неперечисленная ошибка не классифицируется как окончательная.
+func TestReportingService_ProcessSessionResult_OtherErrorIsTemporary(t *testing.T) {
+	service, authClient, _, _ := newSessionService(t)
+
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).
+		Return(nil, errors.New("unexpected dependency failure"))
+
+	err := service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), "")
+
+	require.Error(t, err)
+	require.False(t, entities.IsFinal(err))
+}
+
+// RD «Изоляция воркеров от паники»: «Паника при обработке события» — паника
+// превращается в ошибку, следующий вызов работает.
+func TestReportingService_ProcessSessionResult_Panic(t *testing.T) {
+	service, authClient, broker, representer := newSessionService(t)
+
+	const panicValue = "session processing panicked: boom"
 	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).DoAndReturn(
 		func(context.Context, string) (*entities.LinkedMentorAndStudent, error) {
 			panic(panicValue)
 		})
 
-	deliverSessions(t, service)
+	err := service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), "")
+
+	require.ErrorIs(t, err, entities.ErrInternal)
+	require.Contains(t, err.Error(), panicValue)
+	require.False(t, entities.IsFinal(err))
+
+	expectSessionPipeline(authClient, representer, nextStudentID)
+	delivered := make(chan struct{}, 1)
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, entities.Event) error {
+			delivered <- struct{}{}
+			return nil
+		})
+
+	require.NoError(t, service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, nextStudentID), ""))
+	awaitDelivered(t, delivered)
+}
+
+// Действующее требование «Результат сессии без получателя»: ErrNotFound от
+// GetLinkedUsers — штатный исход, предупреждение с user_id, отчёта нет.
+func TestReportingService_ProcessSessionResult_StudentWithoutMentor(t *testing.T) {
+	// Без t.Parallel(): тест подменяет slog.Default.
+	logs := captureLogs(t)
+
+	service, authClient, _, _ := newSessionService(t)
+
+	authClient.EXPECT().GetLinkedUsers(gomock.Any(), studentID).Return(nil, entities.ErrNotFound)
+
+	require.NoError(t, service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), ""))
+
+	require.True(t, hasLogRecord(logs.String(), "level=WARN", "user_id="+studentID),
+		"expected Warn record with user_id")
+	require.False(t, hasLogRecord(logs.String(), "level=ERROR"),
+		"no-recipient outcome must not be logged as error")
+}
+
+// RD «Один отчёт на сообщение» (звено cases): ключ события доходит до
+// публикации; пустой ключ — событие уходит без ключа.
+func TestReportingService_ProcessSessionResult_DedupIDReachesPublisher(t *testing.T) {
+	service, authClient, broker, representer := newSessionService(t)
+
+	keys := make(chan string, 2)
+	captureKey := func(_ context.Context, event entities.Event) error {
+		keys <- event.DedupID()
+		return nil
+	}
+
+	const reportID = "42-1735027200"
+	expectSessionPipeline(authClient, representer, studentID)
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(captureKey)
+
+	require.NoError(t, service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, studentID), reportID))
+
+	expectSessionPipeline(authClient, representer, nextStudentID)
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(captureKey)
+
+	require.NoError(t, service.ProcessSessionResult(
+		context.Background(), newSessionResult(t, nextStudentID), ""))
+
+	require.Equal(t, reportID, <-keys)
+	require.Empty(t, <-keys)
+}
+
+// RD «Изоляция воркеров от паники»: «Задача паникует» (действующий) — паника
+// задачи HTTP-пути логируется как ошибка, воркер продолжает выбирать задачи.
+func TestReportingService_WorkerSurvivesTaskPanic(t *testing.T) {
+	// Без t.Parallel(): тест подменяет slog.Default.
+	logs := captureLogs(t)
+
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	broker := testdata.NewMockMessageBroker(ctrl)
+	authClient := testdata.NewMockAuthClient(ctrl)
+	questionClient := testdata.NewMockQuestionClient(ctrl)
+	representer := entitiesTestdata.NewMockRepresenter(ctrl)
+
+	const panicValue = "task panicked: boom"
+	authClient.EXPECT().GetMentorGroups(gomock.Any(), "mentor-1").DoAndReturn(
+		func(context.Context, string) ([]entities.Student, error) {
+			panic(panicValue)
+		})
+
+	students := []entities.Student{
+		{ID: "student-1", FullName: "Student", Group: entities.Group{ID: "group-1", Title: "Group 1"}},
+	}
+	authClient.EXPECT().GetMentorGroups(gomock.Any(), "mentor-2").Return(students, nil)
+	questionClient.EXPECT().GetPassedStudentsTopics(gomock.Any(), gomock.Any()).
+		Return(map[string][]entities.Topic{}, nil)
+	authClient.EXPECT().GetUserByID(gomock.Any(), "mentor-2").
+		Return(&entities.User{ID: "mentor-2", Fullname: "Mentor"}, nil)
+	representer.EXPECT().ConvertToFormat(gomock.Any(), gomock.Any()).Return([]byte("report"), nil)
+
+	delivered := make(chan struct{}, 1)
+	broker.EXPECT().ReportEvent(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, entities.Event) error {
+			delivered <- struct{}{}
+			return nil
+		})
+
+	service, err := cases.NewReportingService(
+		broker, representer, "json", authClient, questionClient, 1, 10, time.Second*3,
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = service.Stop() })
+
+	ctx := context.Background()
+	require.NoError(t, service.GetPassedTopicsByGroups(ctx, "mentor-1"))
+	require.NoError(t, service.GetPassedTopicsByGroups(ctx, "mentor-2"))
 
 	awaitDelivered(t, delivered)
 

@@ -105,8 +105,9 @@ func (service *ReportingService) errorHandlerStart() {
 	}
 }
 
-// runTask изолирует панику задачи от воркера: паника превращается в ошибку,
-// которая уходит в общий канал ошибок, и цикл воркера продолжается.
+// runTask изолирует панику задачи: паника превращается в ошибку. У воркера
+// она уходит в общий канал ошибок, и цикл продолжается; в ProcessSessionResult
+// возвращается вызывающему.
 func (service *ReportingService) runTask(task func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -228,7 +229,7 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 
 		report = passedTopicsReport
 
-		return service.eventProcessing(ctx, report, recipient)
+		return service.eventProcessing(ctx, report, recipient, "")
 	}
 
 	if service.stopping() {
@@ -246,8 +247,8 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
 		return errors.Wrap(err, "GetPassedTopicsByGroups")
 	default:
-		// Очередь заполнена: HTTP-запросу отказываем сразу; потребитель NATS
-		// (DeliverySessionResult) остаётся блокирующим — противодавление.
+		// Очередь заполнена: HTTP-запросу отказываем сразу. Путь NATS очередь
+		// не использует — событие обрабатывается синхронно (ProcessSessionResult).
 		err := entities.ErrServiceUnavailable
 		span.SetError(err)
 		slog.Error("GetPassedTopicsByGroups", "error", err.Error())
@@ -257,42 +258,39 @@ func (service *ReportingService) GetPassedTopicsByGroups(ctx context.Context, me
 	return nil
 }
 
-//nolint:funlen //ok
-func (service *ReportingService) DeliverySessionResult(
+// ProcessSessionResult обрабатывает событие сессии синхронно: вызовы auth,
+// сборка отчёта и публикация завершаются до возврата, исход возвращается
+// вызывающему — сообщение подтверждается только после выполненной работы
+// (отказы и повторы пишет порт, здесь — только предупреждение без ментора).
+func (service *ReportingService) ProcessSessionResult(
 	ctx context.Context,
 	session *entities.SessionResult,
+	reportID string,
 ) error {
-	ctx, span, cancel := tracer.Start(ctx, "DeliverySessionResult")
+	ctx, span, cancel := tracer.Start(ctx, "ProcessSessionResult")
 	defer cancel()
-	detachedCtx := tracer.Detach(ctx)
 
-	fn := func() error {
-		ctx, cancel := context.WithTimeout(detachedCtx, service.asyncTimeout)
-		defer cancel()
+	ctx, timeoutCancel := context.WithTimeout(ctx, service.asyncTimeout)
+	defer timeoutCancel()
 
+	err := service.runTask(func() error {
 		linkedUsers, err := service.authClient.GetLinkedUsers(ctx, session.UserID)
 		if err != nil {
 			// ErrNotFound — у студента нет ментора: отчёт не формируется,
-			// задача завершается без ошибки.
+			// исход штатный.
 			if errors.Is(err, entities.ErrNotFound) {
 				slog.Warn("student has no recipient, session report skipped",
 					"user_id", session.UserID)
 				return nil
 			}
 
-			slog.Error("get linked users with auth client failure", "error", err.Error())
 			return errors.Wrap(err, "get linked users with auth client failure")
 		}
 
 		groupTitle, err := service.authClient.GetGroupTitleByID(ctx, linkedUsers.Student.GroupID)
 		if err != nil {
-			slog.Error("get group title by group id", "error", err.Error())
 			return errors.Wrap(err, "get group title by group id")
 		}
-
-		recipient := linkedUsers.Mentor
-
-		var report entities.Report
 
 		sessionResultReport, err := entities.NewSessionResult(
 			linkedUsers.Student.ID,
@@ -305,43 +303,23 @@ func (service *ReportingService) DeliverySessionResult(
 			session.Score,
 		)
 		if err != nil {
-			slog.Error("creature new session result failure", "error", err.Error())
 			return errors.Wrap(err, "creature new session result failure")
 		}
-		if sessionResultReport == nil {
-			err := entities.ErrInternal
-			slog.Error("sessionResultReport creature was failed", "error", err.Error())
-			return errors.Wrap(err, "sessionResultReport creature was failed")
-		}
 
-		report = sessionResultReport
-
-		return service.eventProcessing(ctx, report, recipient)
-	}
-
-	if service.stopping() {
-		err := entities.ErrReportingServiceStopped
+		return service.eventProcessing(ctx, sessionResultReport, linkedUsers.Mentor, reportID)
+	})
+	if err != nil {
 		span.SetError(err)
-		slog.Error("DeliverySessionResult", "error", err.Error())
-		return errors.Wrap(err, "DeliverySessionResult")
 	}
 
-	select {
-	case service.tasks <- fn:
-	case <-service.stopChan:
-		err := entities.ErrReportingServiceStopped
-		span.SetError(err)
-		slog.Error("DeliverySessionResult", "error", err.Error())
-		return errors.Wrap(err, "DeliverySessionResult")
-	}
-
-	return nil
+	return err
 }
 
 func (service *ReportingService) eventProcessing(
 	ctx context.Context,
 	report entities.Report,
-	recipient *entities.User) error {
+	recipient *entities.User,
+	reportID string) error {
 	report.SetMessageType()
 
 	message, err := service.representer.ConvertToFormat(service.format, report)
@@ -354,6 +332,10 @@ func (service *ReportingService) eventProcessing(
 	if err != nil {
 		slog.Error("new base event creature was failed", "error", err.Error())
 		return errors.Wrap(err, "new base event creature was failed")
+	}
+
+	if reportID != "" {
+		concreteEvent.SetDedupID(reportID)
 	}
 
 	if err = service.broker.ReportEvent(ctx, concreteEvent); err != nil {

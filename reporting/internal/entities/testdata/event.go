@@ -40,6 +40,20 @@ func (m *MockEvent) EXPECT() *MockEventMockRecorder {
 	return m.recorder
 }
 
+// DedupID mocks base method.
+func (m *MockEvent) DedupID() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DedupID")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// DedupID indicates an expected call of DedupID.
+func (mr *MockEventMockRecorder) DedupID() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DedupID", reflect.TypeOf((*MockEvent)(nil).DedupID))
+}
+
 // Format mocks base method.
 func (m *MockEvent) Format() entities.Format {
 	m.ctrl.T.Helper()

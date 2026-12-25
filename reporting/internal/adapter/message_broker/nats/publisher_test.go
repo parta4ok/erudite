@@ -6,21 +6,28 @@ import (
 	"log/slog"
 	"testing"
 
+	natsDriver "github.com/nats-io/nats.go"
 	"github.com/parta4ok/kvs/reporting/internal/adapter/message_broker/nats"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
+	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	"github.com/stretchr/testify/require"
 )
 
-// fakePublisher — шов адаптера: запоминает субъект и тело одного опубликованного сообщения.
+// fakePublisher — шов адаптера: запоминает субъект, тело и опции одного
+// опубликованного сообщения.
 type fakePublisher struct {
 	subject string
 	message []byte
+	opts    []publisher.PublishOpt
 }
 
-func (p *fakePublisher) Publish(_ context.Context, subject string, message []byte) error {
+func (p *fakePublisher) Publish(_ context.Context, subject string, message []byte,
+	opts ...publisher.PublishOpt,
+) error {
 	p.subject = subject
 	p.message = message
+	p.opts = opts
 	return nil
 }
 
@@ -117,6 +124,35 @@ func TestReportEvent_LogWithoutContent(t *testing.T) {
 		"recipient fullname must not appear in logs")
 	require.NotContains(t, logs.String(), "mentor@kvs.ru",
 		"recipient contacts must not appear in logs")
+}
+
+// RD «Один отчёт на сообщение»: «Подтверждение потеряно после публикации»
+// (звено «ключ → издатель», D6): ключ события уходит издателю опцией WithMsgID —
+// повторная публикация того же ключа отбрасывается сервером.
+func TestReportEvent_DedupKeyToPublisher(t *testing.T) {
+	publisher, event, pub := newReportEvent(t, entities.MessageType(
+		entities.ReportType+"."+entities.SessionResultType))
+	const key = "session_stream#42@1735046400"
+	event.(*entities.BaseEvent).SetDedupID(key)
+
+	require.NoError(t, publisher.ReportEvent(context.Background(), event))
+
+	require.Len(t, pub.opts, 1, "dedup key must reach the publisher as a single option")
+	msg := &natsDriver.Msg{}
+	for _, opt := range pub.opts {
+		opt(msg)
+	}
+	require.Equal(t, key, msg.Header.Get(natsDriver.MsgIdHdr))
+}
+
+// Событие без ключа публикуется как раньше: издателю не передаётся ни одной опции.
+func TestReportEvent_EmptyDedupKeyNoOpts(t *testing.T) {
+	publisher, event, pub := newReportEvent(t, entities.MessageType(
+		entities.ReportType+"."+entities.SessionResultType))
+
+	require.NoError(t, publisher.ReportEvent(context.Background(), event))
+
+	require.Empty(t, pub.opts, "empty dedup key must not add publish options")
 }
 
 // Событие с kind вне перечисления контракта не публикуется.

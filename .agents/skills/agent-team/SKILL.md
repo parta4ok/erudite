@@ -100,7 +100,7 @@ go build ./... && go vet ./... && golangci-lint run -c ./.golangci.yml ./... && 
 
 - затронуты `test/l2` — `go vet -tags=KVS_TEST_L2 ./...`;
 - затронуты пакеты с L1-тестами — `task l1_test`;
-- изменены контракты — `task grpc:generate`, `task swag_gen`, затем чистый `git status --porcelain api/`;
+- изменены контракты — `task contracts:check` — перегенерация и проверка `api/` (тот же шаг делает job `contracts` в CI);
 - до критика — `openspec validate <change> --strict`.
 
 L2 локально не запускается до изоляции в `kkk.8` — сильный ярус остаётся в CI; такие проверки помечай в tasks.md заранее и закрывай после зелёного CI — в том же PR.

@@ -16,13 +16,16 @@ var (
 
 type DeleteUserCommand struct {
 	storage common.Storage
+	rights  RightsVocabulary
 
 	userID string
 }
 
-func NewDeleteUserCommand(storage common.Storage, userID string) *DeleteUserCommand {
+func NewDeleteUserCommand(storage common.Storage, rights RightsVocabulary,
+	userID string) *DeleteUserCommand {
 	return &DeleteUserCommand{
 		storage: storage,
+		rights:  rights,
 
 		userID: userID,
 	}
@@ -37,7 +40,7 @@ func (command *DeleteUserCommand) Exec(ctx context.Context) (struct{}, error) {
 		return struct{}{}, errors.Wrap(entities.ErrInvalidParam, "userID is incorrect")
 	}
 
-	if err := command.storage.RemoveUser(ctx, command.userID); err != nil {
+	if err := command.storage.RemoveUser(ctx, command.userID, command.rights.Admin); err != nil {
 		err = errors.Wrap(err, "RemoveUser failure")
 		slog.Error("RemoveUser failure", "error", err.Error())
 		span.SetError(err)

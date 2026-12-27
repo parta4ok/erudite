@@ -41,7 +41,7 @@ func WriteError(w http.ResponseWriter, status int, msg string)  // единст�
 
 | Сервис | Пакет | Строки |
 |---|---|---|
-| auth | `auth/internal/port/http/public` | `ErrInvalidParam` → 400, `ErrInvalidPassword` → 401, `ErrForbidden` → 403, `ErrNotFound` → 404, `ErrAlreadyExists` → 409 |
+| auth | `auth/internal/port/http/public` | `ErrInvalidParam` → 400, `ErrInvalidPassword` → 401, `ErrForbidden` → 403, `ErrNotFound` → 404, `ErrAlreadyExists` → 409, `ErrInvalidState` → 409, `ErrUnprocessableEntity` → 422 |
 | question | `question/internal/port/http/httperr` — общий для портов `public` и `private` | `ErrInvalidParam` → 400, `ErrForbidden` → 403, `ErrNotFound` → 404, `ErrInvalidState` → 409, `ErrUnprocessableEntity` → 422 |
 | reporting | `reporting/internal/port/http/public` | `ErrForbidden` → 403, `ErrServiceUnavailable` → 503 |
 

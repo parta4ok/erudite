@@ -38,6 +38,8 @@ var statusMap = httpx.StatusMap{
 	{Err: entities.ErrForbidden, Status: http.StatusForbidden},
 	{Err: entities.ErrNotFound, Status: http.StatusNotFound},
 	{Err: entities.ErrAlreadyExists, Status: http.StatusConflict},
+	{Err: entities.ErrInvalidState, Status: http.StatusConflict},
+	{Err: entities.ErrUnprocessableEntity, Status: http.StatusUnprocessableEntity},
 }
 
 type Server struct {
@@ -188,6 +190,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 // @Failure      403  {object}  httpx.ErrorResponse "Forbidden"
 // @Failure      404  {object}  httpx.ErrorResponse "Not found"
 // @Failure      409  {object}  httpx.ErrorResponse "Conflict"
+// @Failure      422  {object}  httpx.ErrorResponse "Unprocessable entity"
 // @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
 // @Router       /add-user [put]
 //
@@ -270,6 +273,7 @@ func (s *Server) AddUser(resp http.ResponseWriter, req *http.Request) {
 // @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
 // @Failure      403 {object} httpx.ErrorResponse "Forbidden"
 // @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      409 {object} httpx.ErrorResponse "Conflict"
 // @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /delete-user/{user_id} [delete]
 //
@@ -320,6 +324,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 // @Failure      403 {object} httpx.ErrorResponse "Forbidden"
 // @Failure      404 {object} httpx.ErrorResponse "User not found"
 // @Failure      409 {object} httpx.ErrorResponse "Conflict"
+// @Failure      422  {object}  httpx.ErrorResponse "Unprocessable entity"
 // @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /update-user/{user_id} [patch]
 //
@@ -405,6 +410,8 @@ func (s *Server) UpdateUser(resp http.ResponseWriter, req *http.Request) {
 // @Failure      400 {object} httpx.ErrorResponse "Invalid request parameters"
 // @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
 // @Failure      403 {object} httpx.ErrorResponse "Forbidden"
+// @Failure      404  {object}  httpx.ErrorResponse "Not found"
+// @Failure      422  {object}  httpx.ErrorResponse "Unprocessable entity"
 // @Failure      409 {object} httpx.ErrorResponse "Conflict"
 // @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /add-group [put]

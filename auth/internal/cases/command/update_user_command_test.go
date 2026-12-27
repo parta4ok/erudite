@@ -21,7 +21,8 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 	t.Parallel()
 
 	type fields struct {
-		changedPass       bool
+		password          *string
+		rights            *[]string
 		hashStageSettings func(ctx context.Context, t *testing.T, hasher *testdata.MockHasher, pass string, hash string, err error)
 		hashStageErr      error
 		updateSettings    func(ctx context.Context, t *testing.T, storage *testdata.MockStorage, user *entities.UserUpdate, err error)
@@ -36,7 +37,7 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 		{
 			name: "changed pass hash err",
 			fields: fields{
-				changedPass:       true,
+				password:          ptr(uuid.NewString()),
 				hashStageSettings: setHashStage,
 				hashStageErr:      ErrTest,
 			},
@@ -46,7 +47,7 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 		{
 			name: "changed pass and then update err",
 			fields: fields{
-				changedPass:       true,
+				password:          ptr(uuid.NewString()),
 				hashStageSettings: setHashStage,
 				updateSettings:    setUpdate,
 				updateErr:         ErrTest,
@@ -55,9 +56,18 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 			resErr:  ErrTest,
 		},
 		{
+			name: "update last admin",
+			fields: fields{
+				updateSettings: setUpdate,
+				updateErr:      entities.ErrInvalidState,
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidState,
+		},
+		{
 			name: "changed pass and then update",
 			fields: fields{
-				changedPass:       true,
+				password:          ptr(uuid.NewString()),
 				hashStageSettings: setHashStage,
 				updateSettings:    setUpdate,
 			},
@@ -66,6 +76,38 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 		{
 			name: "update",
 			fields: fields{
+				updateSettings: setUpdate,
+			},
+			wantErr: false,
+		},
+		{
+			name: "unknown right",
+			fields: fields{
+				rights: ptr([]string{"student", "superuser"}),
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidParam,
+		},
+		{
+			name: "short password",
+			fields: fields{
+				password: ptr("1234567"),
+			},
+			wantErr: true,
+			resErr:  entities.ErrUnprocessableEntity,
+		},
+		{
+			name: "empty password",
+			fields: fields{
+				password: ptr(""),
+			},
+			wantErr: true,
+			resErr:  entities.ErrUnprocessableEntity,
+		},
+		{
+			name: "known rights",
+			fields: fields{
+				rights:         ptr([]string{"student", "unlimited_sessions"}),
 				updateSettings: setUpdate,
 			},
 			wantErr: false,
@@ -89,8 +131,12 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 				GroupID: ptr(uuid.NewString()),
 			}
 
-			if tc.fields.changedPass {
-				updatedUser.PasswordHash = ptr(uuid.NewString())
+			if tc.fields.password != nil {
+				updatedUser.PasswordHash = tc.fields.password
+			}
+
+			if tc.fields.rights != nil {
+				updatedUser.Rights = tc.fields.rights
 			}
 
 			if tc.fields.hashStageSettings != nil {
@@ -101,7 +147,7 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 				tc.fields.updateSettings(ctx, it, storage, updatedUser, tc.fields.updateErr)
 			}
 
-			command := command.NewUpdateUserCommand(storage, hasher, updatedUser)
+			command := command.NewUpdateUserCommand(storage, hasher, rightsVocabulary, updatedUser)
 			require.NotNil(it, command)
 
 			result, err := command.Exec(ctx)
@@ -125,7 +171,7 @@ func setHashStage(ctx context.Context, t *testing.T, hasher *testdata.MockHasher
 func setUpdate(ctx context.Context, t *testing.T, storage *testdata.MockStorage, user *entities.UserUpdate, err error) {
 	t.Helper()
 
-	storage.EXPECT().UpdateUser(ctx, user).Return(err)
+	storage.EXPECT().UpdateUser(ctx, user, "admin").Return(err)
 }
 
 func ptr[T any](v T) *T {

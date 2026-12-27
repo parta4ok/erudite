@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -263,7 +264,7 @@ func Test_GetMentorGroups_OldPathNotFound(t *testing.T) {
 	require.Equal(t, "not found", body.ErrMsg)
 }
 
-func addUserRaw(t *testing.T, adminJWT string, user *UserDTO) (*http.Response, error) {
+func addUserRaw(t *testing.T, adminJWT string, user *UserDTO) *http.Response {
 	t.Helper()
 
 	client := &http.Client{Timeout: timeout}
@@ -281,7 +282,7 @@ func addUserRaw(t *testing.T, adminJWT string, user *UserDTO) (*http.Response, e
 		require.NoError(t, resp.Body.Close())
 	})
 
-	return resp, err
+	return resp
 }
 
 func decodeErrorBody(t *testing.T, resp *http.Response, wantStatus int, wantMsg string) {
@@ -300,6 +301,104 @@ func decodeErrorBody(t *testing.T, resp *http.Response, wantStatus int, wantMsg 
 	require.Equal(t, wantMsg, body.ErrMsg)
 }
 
+type userListItem struct {
+	ID       string   `json:"id"`
+	Username string   `json:"username"`
+	Rights   []string `json:"rights"`
+}
+
+const seedAdminUsername = "admin@kvs.ru"
+
+func listUsers(t *testing.T, adminJWT string) []userListItem {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodGet, authBaseURL+"/users", nil)
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+adminJWT)
+
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, resp.Body.Close())
+	}()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var users []userListItem
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&users))
+
+	return users
+}
+
+func adminsOf(users []userListItem) []userListItem {
+	admins := make([]userListItem, 0, 1)
+	for _, user := range users {
+		if slices.Contains(user.Rights, "admin") {
+			admins = append(admins, user)
+		}
+	}
+
+	return admins
+}
+
+// seedAdminID — администратор, под которым работает getJwt.
+func seedAdminID(t *testing.T, adminJWT string) string {
+	t.Helper()
+
+	for _, user := range adminsOf(listUsers(t, adminJWT)) {
+		if user.Username == seedAdminUsername {
+			return user.ID
+		}
+	}
+	require.Fail(t, "seed admin not found")
+
+	return ""
+}
+
+func updateUserRaw(t *testing.T, adminJWT, userID string, body map[string]any) *http.Response {
+	t.Helper()
+
+	data, err := json.Marshal(body)
+	require.NoError(t, err)
+
+	req, err := http.NewRequest(http.MethodPatch,
+		authBaseURL+"/update-user/"+userID, bytes.NewReader(data))
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+adminJWT)
+	req.Header.Add("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, resp.Body.Close())
+	})
+
+	return resp
+}
+
+func addGroupRaw(t *testing.T, adminJWT, title, mentorID string) *http.Response {
+	t.Helper()
+
+	data, err := json.Marshal(map[string]string{"title": title, "mentor_id": mentorID})
+	require.NoError(t, err)
+
+	req, err := http.NewRequest(http.MethodPut, authBaseURL+"/add-group", bytes.NewReader(data))
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+adminJWT)
+	req.Header.Add("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, resp.Body.Close())
+	})
+
+	return resp
+}
+
 func TestAddUser_DuplicateName(t *testing.T) {
 	t.Parallel()
 
@@ -314,8 +413,7 @@ func TestAddUser_DuplicateName(t *testing.T) {
 		Contacts: map[string]string{"phone": uuid.NewString()},
 	}
 
-	resp, err := addUserRaw(t, adminJWT, user)
-	require.NoError(t, err)
+	resp := addUserRaw(t, adminJWT, user)
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
 
 	type AddUserResponseDTO struct {
@@ -333,8 +431,7 @@ func TestAddUser_DuplicateName(t *testing.T) {
 		Contacts: map[string]string{"phone": uuid.NewString()},
 	}
 
-	resp, err = addUserRaw(t, adminJWT, duplicate)
-	require.NoError(t, err)
+	resp = addUserRaw(t, adminJWT, duplicate)
 	decodeErrorBody(t, resp, http.StatusConflict, "conflict")
 }
 
@@ -351,8 +448,7 @@ func TestUpdateUser_BusyName(t *testing.T) {
 		Rights:   []string{"student"},
 		Contacts: map[string]string{"phone": uuid.NewString()},
 	}
-	resp, err := addUserRaw(t, adminJWT, userA)
-	require.NoError(t, err)
+	resp := addUserRaw(t, adminJWT, userA)
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
 
 	type AddUserResponseDTO struct {
@@ -369,8 +465,7 @@ func TestUpdateUser_BusyName(t *testing.T) {
 		Rights:   []string{"student"},
 		Contacts: map[string]string{"phone": uuid.NewString()},
 	}
-	resp, err = addUserRaw(t, adminJWT, userB)
-	require.NoError(t, err)
+	resp = addUserRaw(t, adminJWT, userB)
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
 
 	var createdB AddUserResponseDTO
@@ -451,8 +546,7 @@ func TestAddUser_UnknownGroup(t *testing.T) {
 		GroupID:  uuid.NewString(),
 	}
 
-	resp, err := addUserRaw(t, adminJWT, user)
-	require.NoError(t, err)
+	resp := addUserRaw(t, adminJWT, user)
 	decodeErrorBody(t, resp, http.StatusNotFound, "not found")
 }
 
@@ -481,4 +575,177 @@ func TestUpdateUser_UnknownGroup(t *testing.T) {
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	decodeErrorBody(t, resp, http.StatusNotFound, "not found")
+}
+
+func TestAddUser_UnknownRight(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	user := &UserDTO{
+		Username: uuid.NewString(),
+		Password: uuid.NewString(),
+		FullName: uuid.NewString(),
+		Rights:   []string{"student", "superuser"},
+		Contacts: map[string]string{"phone": uuid.NewString()},
+	}
+
+	resp := addUserRaw(t, adminJWT, user)
+	decodeErrorBody(t, resp, http.StatusBadRequest, "invalid param")
+}
+
+func TestAddUser_ShortPassword(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	user := &UserDTO{
+		Username: uuid.NewString(),
+		Password: "abc",
+		FullName: uuid.NewString(),
+		Rights:   []string{"student"},
+		Contacts: map[string]string{"phone": uuid.NewString()},
+	}
+
+	resp := addUserRaw(t, adminJWT, user)
+	decodeErrorBody(t, resp, http.StatusUnprocessableEntity, "unprocessable entity")
+}
+
+func TestUpdateUser_UnknownRight(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	userID, _ := createUser(t, adminJWT, "Student")
+	defer deleteUser(t, adminJWT, userID)
+
+	resp := updateUserRaw(t, adminJWT, userID, map[string]any{"rights": []string{"student", "superuser"}})
+	decodeErrorBody(t, resp, http.StatusBadRequest, "invalid param")
+}
+
+func TestUpdateUser_ShortPassword(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	userID, _ := createUser(t, adminJWT, "Student")
+	defer deleteUser(t, adminJWT, userID)
+
+	resp := updateUserRaw(t, adminJWT, userID, map[string]any{"password": "abcde"})
+	decodeErrorBody(t, resp, http.StatusUnprocessableEntity, "unprocessable entity")
+}
+
+func TestUpdateUser_EmptyPassword(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	userID, _ := createUser(t, adminJWT, "Student")
+	defer deleteUser(t, adminJWT, userID)
+
+	resp := updateUserRaw(t, adminJWT, userID, map[string]any{"password": ""})
+	decodeErrorBody(t, resp, http.StatusUnprocessableEntity, "unprocessable entity")
+}
+
+func TestAddGroup_UnknownMentor(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	resp := addGroupRaw(t, adminJWT, "Group_"+uuid.NewString(), uuid.NewString())
+	decodeErrorBody(t, resp, http.StatusNotFound, "not found")
+}
+
+func TestAddGroup_MentorWithoutRight(t *testing.T) {
+	t.Parallel()
+
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	studentID, _ := createUser(t, adminJWT, "Student")
+	defer deleteUser(t, adminJWT, studentID)
+
+	resp := addGroupRaw(t, adminJWT, "Group_"+uuid.NewString(), studentID)
+	decodeErrorBody(t, resp, http.StatusUnprocessableEntity, "unprocessable entity")
+}
+
+func TestLastAdmin_UpdatesOwnUsername(t *testing.T) {
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	adminID := seedAdminID(t, adminJWT)
+
+	newUsername := "renamed_" + uuid.NewString()
+	defer updateUserRaw(t, adminJWT, adminID, map[string]any{"username": seedAdminUsername})
+
+	resp := updateUserRaw(t, adminJWT, adminID, map[string]any{"username": newUsername})
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var renamed bool
+	for _, user := range adminsOf(listUsers(t, adminJWT)) {
+		if user.ID == adminID {
+			renamed = true
+			require.Equal(t, newUsername, user.Username)
+		}
+	}
+	require.True(t, renamed)
+}
+
+func TestTwoAdmins_OneDeletesOwnAccount(t *testing.T) {
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	secondID, secondJWT := createUser(t, adminJWT, "Admin")
+
+	deleteUser(t, secondJWT, secondID)
+
+	admins := adminsOf(listUsers(t, adminJWT))
+	require.Len(t, admins, 1)
+	require.Equal(t, seedAdminUsername, admins[0].Username)
+}
+
+func TestDeleteUser_LastAdmin(t *testing.T) {
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	adminID := ""
+	for _, user := range adminsOf(listUsers(t, adminJWT)) {
+		if user.Username == seedAdminUsername {
+			adminID = user.ID
+			continue
+		}
+		// Стенд приводится к одному администратору и не восстанавливается.
+		deleteUser(t, adminJWT, user.ID)
+	}
+	require.NotEmpty(t, adminID)
+
+	req, err := http.NewRequest(http.MethodDelete, authBaseURL+"/delete-user/"+adminID, nil)
+	require.NoError(t, err)
+	req.Header.Add("Authorization", "Bearer "+adminJWT)
+
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+
+	decodeErrorBody(t, resp, http.StatusConflict, "conflict")
+
+	require.Len(t, adminsOf(listUsers(t, adminJWT)), 1)
+}
+
+func TestUpdateUser_LastAdmin_RemovesRight(t *testing.T) {
+	adminJWT := getJwt(t)
+	require.NotEmpty(t, adminJWT)
+
+	adminID := seedAdminID(t, adminJWT)
+
+	resp := updateUserRaw(t, adminJWT, adminID, map[string]any{"rights": []string{"student"}})
+	decodeErrorBody(t, resp, http.StatusConflict, "conflict")
+
+	require.Len(t, adminsOf(listUsers(t, adminJWT)), 1)
 }

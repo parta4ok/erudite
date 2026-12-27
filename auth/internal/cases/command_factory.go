@@ -1,6 +1,8 @@
 package cases
 
 import (
+	"slices"
+
 	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
@@ -30,6 +32,7 @@ type commandFactory struct {
 	hasher        common.Hasher
 	idGenerator   common.IDGenerator
 	messageBroker common.MessageBroker
+	rights        command.RightsVocabulary
 }
 
 type CommandFactoryOption func(*commandFactory)
@@ -64,6 +67,12 @@ func WithMessageBroker(broker common.MessageBroker) CommandFactoryOption {
 	}
 }
 
+func WithRightsVocabulary(rights command.RightsVocabulary) CommandFactoryOption {
+	return func(cf *commandFactory) {
+		cf.rights = rights
+	}
+}
+
 func (cf *commandFactory) setOptions(opts ...CommandFactoryOption) {
 	for _, opt := range opts {
 		opt(cf)
@@ -95,6 +104,16 @@ func NewCommandFactory(opts ...CommandFactoryOption) (CommandFactory, error) {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "message broker not set")
 	}
 
+	if len(factory.rights.Rights) == 0 {
+		return nil, errors.Wrap(entities.ErrInvalidParam, "rights vocabulary not set")
+	}
+
+	for _, name := range []string{factory.rights.Admin, factory.rights.Mentor} {
+		if !slices.Contains(factory.rights.Rights, name) {
+			return nil, errors.Wrapf(entities.ErrInvalidParam, "rights vocabulary lacks %q", name)
+		}
+	}
+
 	return factory, nil
 }
 
@@ -108,16 +127,16 @@ func (cf *commandFactory) NewSignInCommand(userName string,
 }
 
 func (cf *commandFactory) NewAddUserCommand(user *entities.User) entities.Command[string] {
-	return command.NewAddUserCommand(cf.storage, cf.hasher, cf.idGenerator, user)
+	return command.NewAddUserCommand(cf.storage, cf.hasher, cf.idGenerator, cf.rights, user)
 }
 
 func (cf *commandFactory) NewDeleteUserCommand(userID string) entities.Command[struct{}] {
-	return command.NewDeleteUserCommand(cf.storage, userID)
+	return command.NewDeleteUserCommand(cf.storage, cf.rights, userID)
 }
 
 func (cf *commandFactory) NewUpdateUserCommand(
 	userUpdate *entities.UserUpdate) entities.Command[string] {
-	return command.NewUpdateUserCommand(cf.storage, cf.hasher, userUpdate)
+	return command.NewUpdateUserCommand(cf.storage, cf.hasher, cf.rights, userUpdate)
 }
 
 func (cf *commandFactory) NewGetLinkedUsersCommand(
@@ -127,7 +146,7 @@ func (cf *commandFactory) NewGetLinkedUsersCommand(
 
 func (cf *commandFactory) NewAddGroupCommand(title string,
 	linkedID string) entities.Command[string] {
-	return command.NewAddGroupCommand(cf.storage, cf.idGenerator, title, linkedID)
+	return command.NewAddGroupCommand(cf.storage, cf.idGenerator, cf.rights, title, linkedID)
 }
 
 func (cf *commandFactory) NewGetMentorGroupsCommand(

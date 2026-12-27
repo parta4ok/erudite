@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
@@ -18,15 +19,19 @@ type AddGroupCommand struct {
 	storage   common.Storage
 	generator common.IDGenerator
 
+	rights RightsVocabulary
+
 	title    string
 	linkedID string
 }
 
 func NewAddGroupCommand(storage common.Storage, generator common.IDGenerator,
-	title, linkedID string) *AddGroupCommand {
+	rights RightsVocabulary, title, linkedID string) *AddGroupCommand {
 	return &AddGroupCommand{
 		storage:   storage,
 		generator: generator,
+
+		rights: rights,
 
 		linkedID: linkedID,
 		title:    title,
@@ -40,6 +45,22 @@ func (command *AddGroupCommand) Exec(ctx context.Context) (string, error) {
 
 	if command.title == "" || command.linkedID == "" {
 		return "", errors.Wrap(entities.ErrInvalidParam, "linkedID or group title not set")
+	}
+
+	mentor, err := command.storage.GetUserByID(ctx, command.linkedID)
+	if err != nil {
+		err = errors.Wrap(err, "get mentor failure")
+		slog.Error("get mentor failure", "error", err.Error())
+		span.SetError(err)
+		return "", err
+	}
+
+	if !slices.Contains(mentor.Rights, command.rights.Mentor) {
+		err := errors.Wrapf(entities.ErrUnprocessableEntity,
+			"mentor has no right %q", command.rights.Mentor)
+		slog.Error("mentor has no right", "error", err.Error())
+		span.SetError(err)
+		return "", err
 	}
 
 	gid, err := command.generator.Generate(ctx)

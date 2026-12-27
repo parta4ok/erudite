@@ -12,6 +12,8 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+var rightsVocabulary = command.RightsVocabulary{Rights: []string{"admin", "mentor", "student"}, Admin: "admin", Mentor: "mentor"}
+
 func TestNewCommandFactory(t *testing.T) {
 	t.Parallel()
 
@@ -21,6 +23,7 @@ func TestNewCommandFactory(t *testing.T) {
 		hasher        bool
 		idGenerator   bool
 		messageBroker bool
+		vocabulary    *command.RightsVocabulary
 	}
 	tests := []struct {
 		name    string
@@ -30,31 +33,31 @@ func TestNewCommandFactory(t *testing.T) {
 	}{
 		{
 			name:    "no storage",
-			deps:    deps{jwtProvider: true, hasher: true, idGenerator: true},
+			deps:    deps{jwtProvider: true, hasher: true, idGenerator: true, vocabulary: &rightsVocabulary},
 			wantErr: true,
 			errMsg:  "storage not set",
 		},
 		{
 			name:    "no jwtProvider",
-			deps:    deps{storage: true, hasher: true, idGenerator: true},
+			deps:    deps{storage: true, hasher: true, idGenerator: true, vocabulary: &rightsVocabulary},
 			wantErr: true,
 			errMsg:  "jwt provider not set",
 		},
 		{
 			name:    "no hasher",
-			deps:    deps{storage: true, jwtProvider: true, idGenerator: true},
+			deps:    deps{storage: true, jwtProvider: true, idGenerator: true, vocabulary: &rightsVocabulary},
 			wantErr: true,
 			errMsg:  "hasher not set",
 		},
 		{
 			name:    "no idGenerator",
-			deps:    deps{storage: true, jwtProvider: true, hasher: true},
+			deps:    deps{storage: true, jwtProvider: true, hasher: true, vocabulary: &rightsVocabulary},
 			wantErr: true,
 			errMsg:  "id generator not set",
 		},
 		{
 			name:    "no broker",
-			deps:    deps{storage: true, jwtProvider: true, hasher: true, idGenerator: true},
+			deps:    deps{storage: true, jwtProvider: true, hasher: true, idGenerator: true, vocabulary: &rightsVocabulary},
 			wantErr: true,
 			errMsg:  "message broker not set",
 		},
@@ -66,8 +69,47 @@ func TestNewCommandFactory(t *testing.T) {
 				hasher:        true,
 				idGenerator:   true,
 				messageBroker: true,
+				vocabulary:    &rightsVocabulary,
 			},
 			wantErr: false,
+		},
+		{
+			name: "no rights vocabulary",
+			deps: deps{
+				storage:       true,
+				jwtProvider:   true,
+				hasher:        true,
+				idGenerator:   true,
+				messageBroker: true,
+			},
+			wantErr: true,
+			errMsg:  "rights vocabulary not set",
+		},
+		{
+			name: "admin outside rights vocabulary",
+			deps: deps{
+				storage:       true,
+				jwtProvider:   true,
+				hasher:        true,
+				idGenerator:   true,
+				messageBroker: true,
+				vocabulary:    &command.RightsVocabulary{Rights: []string{"mentor", "student"}, Admin: "admin", Mentor: "mentor"},
+			},
+			wantErr: true,
+			errMsg:  `rights vocabulary lacks "admin"`,
+		},
+		{
+			name: "mentor outside rights vocabulary",
+			deps: deps{
+				storage:       true,
+				jwtProvider:   true,
+				hasher:        true,
+				idGenerator:   true,
+				messageBroker: true,
+				vocabulary:    &command.RightsVocabulary{Rights: []string{"admin", "student"}, Admin: "admin", Mentor: "mentor"},
+			},
+			wantErr: true,
+			errMsg:  `rights vocabulary lacks "mentor"`,
 		},
 	}
 	for _, tc := range tests {
@@ -92,6 +134,9 @@ func TestNewCommandFactory(t *testing.T) {
 			}
 			if tc.deps.messageBroker {
 				opts = append(opts, cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)))
+			}
+			if tc.deps.vocabulary != nil {
+				opts = append(opts, cases.WithRightsVocabulary(*tc.deps.vocabulary))
 			}
 
 			factory, err := cases.NewCommandFactory(opts...)
@@ -118,6 +163,7 @@ func TestCommandFactory_NewIntrospectCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)
@@ -138,6 +184,7 @@ func TestCommandFactory_NewSignInCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)
@@ -158,6 +205,7 @@ func TestCommandFactory_NewAddUserCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)
@@ -183,6 +231,7 @@ func TestCommandFactory_NewDeleteUserCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)
@@ -204,6 +253,7 @@ func TestCommandFactory_NewUpdateUserCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)
@@ -225,6 +275,7 @@ func TestCommandFactory_NewGetLinkedUsersCommand(t *testing.T) {
 		cases.WithHasher(testdata.NewMockHasher(ctrl)),
 		cases.WithIDGenerator(testdata.NewMockIDGenerator(ctrl)),
 		cases.WithMessageBroker(testdata.NewMockMessageBroker(ctrl)),
+		cases.WithRightsVocabulary(rightsVocabulary),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, factory)

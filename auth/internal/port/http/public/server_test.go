@@ -284,6 +284,18 @@ func TestServer_Signin_TableRows(t *testing.T) {
 			wantMsg:    "conflict",
 		},
 		{
+			name:       "ErrUnprocessableEntity",
+			execErr:    errors.Wrap(entities.ErrUnprocessableEntity, "handler wrap"),
+			wantStatus: http.StatusUnprocessableEntity,
+			wantMsg:    "unprocessable entity",
+		},
+		{
+			name:       "ErrInvalidState",
+			execErr:    errors.Wrap(entities.ErrInvalidState, "handler wrap"),
+			wantStatus: http.StatusConflict,
+			wantMsg:    "conflict",
+		},
+		{
 			name:       "error outside the table",
 			execErr:    errors.New("unexpected failure"),
 			wantStatus: http.StatusInternalServerError,

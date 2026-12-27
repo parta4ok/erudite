@@ -165,7 +165,7 @@ func TestStorage_UpdateUser_DuplicateName(t *testing.T) {
 	err = db.UpdateUser(ctx, &entities.UserUpdate{
 		ID:       userB.ID,
 		Username: ptr(userA.Username),
-	})
+	}, "admin")
 	require.ErrorIs(t, err, entities.ErrAlreadyExists)
 }
 
@@ -191,7 +191,7 @@ func TestStorage_UpdateUser_UnknownGroup(t *testing.T) {
 	err = db.UpdateUser(ctx, &entities.UserUpdate{
 		ID:      baseUser.ID,
 		GroupID: ptr(uuid.NewString()),
-	})
+	}, "admin")
 	require.ErrorIs(t, err, entities.ErrNotFound)
 }
 
@@ -243,7 +243,7 @@ func TestStorage_RemoveUser_Success(t *testing.T) {
 
 	require.NoError(t, db.StoreUser(ctx, user))
 
-	require.NoError(t, db.RemoveUser(ctx, id))
+	require.NoError(t, db.RemoveUser(ctx, id, "admin"))
 
 	usr, err := db.GetUserByID(ctx, id)
 	require.ErrorIs(t, err, entities.ErrNotFound)
@@ -255,7 +255,7 @@ func TestStorage_RemoveUser_NotFound(t *testing.T) {
 	defer db.Close()
 	ctx := context.TODO()
 
-	err := db.RemoveUser(ctx, "non-existent-id")
+	err := db.RemoveUser(ctx, "non-existent-id", "admin")
 	require.ErrorIs(t, err, entities.ErrNotFound)
 }
 
@@ -356,7 +356,7 @@ func TestStorage_UpdateUser(t *testing.T) {
 
 			tc.args.updatedUser.ID = baseUser.ID
 
-			err = db.UpdateUser(ctx, tc.args.updatedUser)
+			err = db.UpdateUser(ctx, tc.args.updatedUser, "admin")
 			require.NoError(t, err)
 
 			resUser, err := db.GetUserByID(ctx, baseUser.ID)
@@ -456,7 +456,7 @@ func TestStorage_UpdateUser_GroupID(t *testing.T) {
 	err = db.UpdateUser(ctx, &entities.UserUpdate{
 		ID:      baseUser.ID,
 		GroupID: ptr(groupID),
-	})
+	}, "admin")
 	require.NoError(t, err)
 
 	resUser, err := db.GetUserByID(ctx, baseUser.ID)
@@ -491,12 +491,148 @@ func TestStorage_UpdateUser_GroupID_EmptyStringIsNoop(t *testing.T) {
 	err = db.UpdateUser(ctx, &entities.UserUpdate{
 		ID:      baseUser.ID,
 		GroupID: ptr(""),
-	})
+	}, "admin")
 	require.NoError(t, err)
 
 	resUser, err := db.GetUserByID(ctx, baseUser.ID)
 	require.NoError(t, err)
 	require.Equal(t, groupID, resUser.GroupID, "empty string must not clear group_id (current no-op behaviour)")
+}
+
+func storeRightHolder(t *testing.T, ctx context.Context, db *postgres.Storage, right string) *entities.User {
+	t.Helper()
+
+	user := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{right},
+	}
+	require.NoError(t, db.StoreUser(ctx, user))
+
+	return user
+}
+
+func TestStorage_RemoveUser_LastRightHolder(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	right := uuid.NewString() // уникальное право: в L1-базе есть сид-администратор
+	user := storeRightHolder(t, ctx, db, right)
+
+	err := db.RemoveUser(ctx, user.ID, right)
+	require.ErrorIs(t, err, entities.ErrInvalidState)
+
+	stored, err := db.GetUserByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, user.ID, stored.ID)
+	require.Equal(t, []string{right}, stored.Rights)
+}
+
+func TestStorage_UpdateUser_LastRightHolder(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	right := uuid.NewString()
+	user := storeRightHolder(t, ctx, db, right)
+
+	err := db.UpdateUser(ctx, &entities.UserUpdate{
+		ID:     user.ID,
+		Rights: ptr([]string{"student"}),
+	}, right)
+	require.ErrorIs(t, err, entities.ErrInvalidState)
+
+	stored, err := db.GetUserByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, user.ID, stored.ID)
+	require.Equal(t, []string{right}, stored.Rights)
+}
+
+func TestStorage_UpdateUser_LastRightHolder_Rename(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	right := uuid.NewString()
+	user := storeRightHolder(t, ctx, db, right)
+
+	newUsername := uuid.NewString()
+	err := db.UpdateUser(ctx, &entities.UserUpdate{
+		ID:       user.ID,
+		Username: ptr(newUsername),
+	}, right)
+	require.NoError(t, err)
+
+	stored, err := db.GetUserByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, newUsername, stored.Username)
+	require.Equal(t, []string{right}, stored.Rights)
+}
+
+func TestStorage_RemoveUser_NotLastRightHolder(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	right := uuid.NewString()
+	userA := storeRightHolder(t, ctx, db, right)
+	userB := storeRightHolder(t, ctx, db, right)
+
+	err := db.RemoveUser(ctx, userA.ID, right)
+	require.NoError(t, err)
+
+	_, err = db.GetUserByID(ctx, userA.ID)
+	require.ErrorIs(t, err, entities.ErrNotFound)
+
+	stored, err := db.GetUserByID(ctx, userB.ID)
+	require.NoError(t, err)
+	require.Equal(t, userB.ID, stored.ID)
+}
+
+func TestStorage_UpdateUser_NotLastRightHolder(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	right := uuid.NewString()
+	userA := storeRightHolder(t, ctx, db, right)
+	userB := storeRightHolder(t, ctx, db, right)
+
+	err := db.UpdateUser(ctx, &entities.UserUpdate{
+		ID:     userB.ID,
+		Rights: ptr([]string{"student"}),
+	}, right)
+	require.NoError(t, err)
+
+	stored, err := db.GetUserByID(ctx, userB.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"student"}, stored.Rights)
+
+	err = db.RemoveUser(ctx, userA.ID, right)
+	require.ErrorIs(t, err, entities.ErrInvalidState)
 }
 
 func TestStorage_FlowWithGroupAndLinkedUsers(t *testing.T) {
@@ -613,7 +749,7 @@ func TestStorage_GetLinkedUsers_MentorRemoved(t *testing.T) {
 	err = db.StoreUser(ctx, student)
 	require.NoError(t, err)
 
-	err = db.RemoveUser(ctx, mentor.ID)
+	err = db.RemoveUser(ctx, mentor.ID, "admin")
 	require.NoError(t, err)
 
 	pair, err := db.GetLinkedUsers(ctx, student.ID)

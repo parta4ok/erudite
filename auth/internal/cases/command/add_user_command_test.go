@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var rightsVocabulary = command.RightsVocabulary{Rights: []string{"admin", "mentor", "student", "unlimited_sessions"}, Admin: "admin", Mentor: "mentor"}
+
 func TestAddUserCommand_Exec(t *testing.T) {
 	t.Parallel()
 
@@ -25,10 +27,12 @@ func TestAddUserCommand_Exec(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		stage   stage
-		wantErr bool
-		resErr  error
+		name     string
+		stage    stage
+		rights   []string
+		password string
+		wantErr  bool
+		resErr   error
 	}{
 		{
 			name: "1",
@@ -68,6 +72,27 @@ func TestAddUserCommand_Exec(t *testing.T) {
 				StoreUserSettings: setStoreUser,
 			},
 		},
+		{
+			name:    "unknown right",
+			rights:  []string{"student", "superuser"},
+			wantErr: true,
+			resErr:  entities.ErrInvalidParam,
+		},
+		{
+			name:     "short password",
+			password: "abcdefg",
+			wantErr:  true,
+			resErr:   entities.ErrUnprocessableEntity,
+		},
+		{
+			name: "known rights",
+			stage: stage{
+				GenerateSettings:  setGenerateID,
+				HashSettings:      setHash,
+				StoreUserSettings: setStoreUser,
+			},
+			rights: []string{"student", "unlimited_sessions"},
+		},
 	}
 	for _, tc := range tests {
 		tc := tc
@@ -83,8 +108,14 @@ func TestAddUserCommand_Exec(t *testing.T) {
 
 			ctx := context.TODO()
 			login := "testuser"
-			password := "testpass"
-			rights := []string{"admin"}
+			password := tc.password
+			if password == "" {
+				password = "testpass"
+			}
+			rights := tc.rights
+			if rights == nil {
+				rights = []string{"admin"}
+			}
 			contacts := map[string]string{"email": "test@test.com"}
 
 			inputUser := &entities.User{
@@ -114,7 +145,7 @@ func TestAddUserCommand_Exec(t *testing.T) {
 				tc.stage.StoreUserSettings(ctx, it, storage, expectedUser, tc.stage.StoreUserErr)
 			}
 
-			command := command.NewAddUserCommand(storage, hasher, generator, inputUser)
+			command := command.NewAddUserCommand(storage, hasher, generator, rightsVocabulary, inputUser)
 			require.NotNil(it, command)
 
 			res, err := command.Exec(ctx)

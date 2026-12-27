@@ -1,6 +1,10 @@
 package entities
 
-import "github.com/pkg/errors"
+import (
+	"unicode/utf8"
+
+	"github.com/pkg/errors"
+)
 
 type User struct {
 	ID           string
@@ -15,6 +19,17 @@ type User struct {
 type DynamicUser struct {
 	UserID   string
 	Contacts map[string]string
+}
+
+const MinPasswordLength = 8
+
+func ValidatePassword(password string) error {
+	if utf8.RuneCountInString(password) < MinPasswordLength {
+		return errors.Wrapf(ErrUnprocessableEntity,
+			"password must be at least %d characters", MinPasswordLength)
+	}
+
+	return nil
 }
 
 func NewUser(username string,

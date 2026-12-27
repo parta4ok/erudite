@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pkg/errors"
 
@@ -228,6 +229,19 @@ func (s *Storage) GetAllUsers(ctx context.Context) ([]*entities.User, error) {
 	return users, nil
 }
 
+func pgError(err error) error {
+	var e *pgconn.PgError
+	if errors.As(err, &e) {
+		switch e.Code {
+		case "23505":
+			return errors.Wrap(entities.ErrAlreadyExists, e.Message)
+		case "23503":
+			return errors.Wrap(entities.ErrNotFound, e.Message)
+		}
+	}
+	return errors.Wrapf(entities.ErrInternal, "%v", err)
+}
+
 //nolint:funlen //use spaces for visual division of block code
 func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 	slog.Info("StoreUser started")
@@ -242,43 +256,6 @@ func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 		return err
 	}
 
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "transaction failure with err: %v", err)
-		slog.Error("transaction failure with err", "error", err.Error())
-		span.SetError(err)
-		return err
-	}
-
-	defer func() {
-		if err != nil {
-			if err := tx.Rollback(ctx); err != nil {
-				slog.Warn(err.Error())
-			}
-		}
-	}()
-
-	var paramsForCheck = []interface{}{user.ID, user.Username}
-	queryForCheck := `SELECT uid FROM auth.users WHERE uid = $1 OR name = $2 LIMIT 1`
-	row := tx.QueryRow(ctx, queryForCheck, paramsForCheck...)
-	var uid string
-	err = row.Scan(&uid)
-
-	if err == nil {
-		err = errors.Wrapf(entities.ErrAlreadyExists, "uid = '%s' or name = '%s' already exists",
-			user.ID, user.Username)
-		slog.Error("uid = '%s' or name = '%s' already exists", "error", err.Error())
-		span.SetError(err)
-		return err
-	}
-
-	if !errors.Is(err, pgx.ErrNoRows) {
-		err = errors.Wrapf(entities.ErrInternal, "transaction failure with err: %v", err)
-		slog.Error("transaction failure with err", "error", err.Error())
-		span.SetError(err)
-		return err
-	}
-
 	var gid interface{}
 	if user.GroupID != "" {
 		gid = user.GroupID
@@ -289,16 +266,9 @@ func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 	query := `INSERT INTO auth.users (uid, name, password_hash, rights, contacts, group_id, fullname)
 				VALUES ($1, $2, $3, $4, $5, $6, $7)`
 
-	if _, err = tx.Exec(ctx, query, params...); err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "save user failure: %v", err)
+	if _, err = s.db.Exec(ctx, query, params...); err != nil {
+		err = pgError(err)
 		slog.Error("save user failure", "error", err.Error())
-		span.SetError(err)
-		return err
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "commit failure with err: %v", err)
-		slog.Error("commit failure with err", "error", err.Error())
 		span.SetError(err)
 		return err
 	}
@@ -388,7 +358,7 @@ func (s *Storage) UpdateUser(ctx context.Context, user *entities.UserUpdate) err
 
 	tag, err := s.db.Exec(ctx, query, args...)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "update user failure with err: %v", err)
+		err = pgError(err)
 		slog.Error("update user failure with err", "error", err.Error())
 		span.SetError(err)
 		return err
@@ -556,7 +526,7 @@ func (s *Storage) AddGroup(ctx context.Context, gid, title, mentorID string) err
 
 	_, err := s.db.Exec(ctx, query, params...)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "insert group failure: %v", err)
+		err = pgError(err)
 		slog.Error("insert group failure", "error", err.Error())
 		span.SetError(err)
 		return err

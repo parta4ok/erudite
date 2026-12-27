@@ -88,6 +88,143 @@ func TestStorage_StoreUser(t *testing.T) {
 	user, err := db.GetUserByID(ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, testUser, user)
+
+	duplicateIDUser := &entities.User{
+		ID:           id,
+		Username:     uuid.New().String(),
+		PasswordHash: uuid.New().String(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{"read", "write"},
+		Contacts:     map[string]string{"phone": "891111-11", "tg": "@JDoe"},
+	}
+	err = db.StoreUser(ctx, duplicateIDUser)
+	require.ErrorIs(t, err, entities.ErrAlreadyExists)
+
+	duplicateNameUser := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     testUser.Username,
+		PasswordHash: uuid.New().String(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{"read", "write"},
+		Contacts:     map[string]string{"phone": "891111-11", "tg": "@JDoe"},
+	}
+	err = db.StoreUser(ctx, duplicateNameUser)
+	require.ErrorIs(t, err, entities.ErrAlreadyExists)
+}
+
+func TestStorage_StoreUser_UnknownGroup(t *testing.T) {
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	testUser := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+		Contacts:     map[string]string{"email": "unknown-group@test.com"},
+		GroupID:      uuid.NewString(),
+	}
+
+	err := db.StoreUser(ctx, testUser)
+	require.ErrorIs(t, err, entities.ErrNotFound)
+}
+
+func TestStorage_UpdateUser_DuplicateName(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	userA := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+	}
+	err := db.StoreUser(ctx, userA)
+	require.NoError(t, err)
+
+	userB := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+	}
+	err = db.StoreUser(ctx, userB)
+	require.NoError(t, err)
+
+	err = db.UpdateUser(ctx, &entities.UserUpdate{
+		ID:       userB.ID,
+		Username: ptr(userA.Username),
+	})
+	require.ErrorIs(t, err, entities.ErrAlreadyExists)
+}
+
+func TestStorage_UpdateUser_UnknownGroup(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	baseUser := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+	}
+	err := db.StoreUser(ctx, baseUser)
+	require.NoError(t, err)
+
+	err = db.UpdateUser(ctx, &entities.UserUpdate{
+		ID:      baseUser.ID,
+		GroupID: ptr(uuid.NewString()),
+	})
+	require.ErrorIs(t, err, entities.ErrNotFound)
+}
+
+func TestStorage_AddGroup(t *testing.T) {
+	t.Parallel()
+
+	db := makeDB(t)
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	mentor := &entities.User{
+		ID:           uuid.NewString(),
+		Username:     uuid.NewString(),
+		PasswordHash: uuid.NewString(),
+		FullName:     uuid.NewString(),
+		Rights:       []string{uuid.NewString()},
+	}
+	err := db.StoreUser(ctx, mentor)
+	require.NoError(t, err)
+
+	groupID := uuid.NewString()
+	groupTitle := "Group_" + uuid.NewString()
+	err = db.AddGroup(ctx, groupID, groupTitle, mentor.ID)
+	require.NoError(t, err)
+
+	resTitle, err := db.GetGroupTitleByID(ctx, groupID)
+	require.NoError(t, err)
+	require.Equal(t, groupTitle, resTitle)
+
+	err = db.AddGroup(ctx, uuid.NewString(), groupTitle, mentor.ID)
+	require.ErrorIs(t, err, entities.ErrAlreadyExists)
 }
 
 func TestStorage_RemoveUser_Success(t *testing.T) {
@@ -755,33 +892,6 @@ func TestStorage_GetAllUsers(t *testing.T) {
 	}
 	require.True(t, userIDs[user1.ID])
 	require.True(t, userIDs[user2.ID])
-}
-
-// Begin returns an error and a nil transaction when the DB is unreachable;
-// StoreUser must wrap it into ErrInternal instead of dereferencing nil tx.
-func TestStorage_StoreUser_BeginFailure(t *testing.T) {
-	t.Parallel()
-
-	db, err := postgres.NewStorage(
-		"postgres://user:pass@127.0.0.1:1/auth?sslmode=disable&connect_timeout=1",
-	)
-	require.NoError(t, err)
-	defer db.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	user := &entities.User{
-		ID:           uuid.NewString(),
-		Username:     uuid.NewString(),
-		PasswordHash: uuid.NewString(),
-		FullName:     uuid.NewString(),
-		Rights:       []string{"read"},
-		Contacts:     map[string]string{"email": "user@test.com"},
-	}
-
-	err = db.StoreUser(ctx, user)
-	require.ErrorIs(t, err, entities.ErrInternal)
 }
 
 func TestStorage_GetAllGroups(t *testing.T) {

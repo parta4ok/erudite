@@ -16,15 +16,12 @@ func TestAddUserCommand_Exec(t *testing.T) {
 	t.Parallel()
 
 	type stage struct {
-		GetUserByUsernameSettings func(ctx context.Context, t *testing.T, s *testdata.MockStorage, login string, user *entities.User, err error)
-		HashSettings              func(ctx context.Context, t *testing.T, h *testdata.MockHasher, password string, hash string, err error)
-		GenerateSettings          func(ctx context.Context, t *testing.T, g *testdata.MockIDGenerator, id string, err error)
-		StoreUserSettings         func(ctx context.Context, t *testing.T, s *testdata.MockStorage, user *entities.User, err error)
-		GenerateErr               error
-		GetUserByUsernameErr      error
-		HashErr                   error
-		UserExists                bool
-		StoreUserErr              error
+		HashSettings      func(ctx context.Context, t *testing.T, h *testdata.MockHasher, password string, hash string, err error)
+		GenerateSettings  func(ctx context.Context, t *testing.T, g *testdata.MockIDGenerator, id string, err error)
+		StoreUserSettings func(ctx context.Context, t *testing.T, s *testdata.MockStorage, user *entities.User, err error)
+		GenerateErr       error
+		HashErr           error
+		StoreUserErr      error
 	}
 
 	tests := []struct {
@@ -36,8 +33,8 @@ func TestAddUserCommand_Exec(t *testing.T) {
 		{
 			name: "1",
 			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
-				GetUserByUsernameErr:      errTest,
+				GenerateSettings: setGenerateID,
+				GenerateErr:      errTest,
 			},
 			wantErr: true,
 			resErr:  errTest,
@@ -45,18 +42,20 @@ func TestAddUserCommand_Exec(t *testing.T) {
 		{
 			name: "2",
 			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
+				GenerateSettings: setGenerateID,
+				HashSettings:     setHash,
+				HashErr:          errTest,
 			},
 			wantErr: true,
-			resErr:  entities.ErrAlreadyExists,
+			resErr:  errTest,
 		},
 		{
 			name: "3",
 			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
-				GetUserByUsernameErr:      entities.ErrNotFound,
-				GenerateSettings:          setGenerateID,
-				GenerateErr:               errTest,
+				GenerateSettings:  setGenerateID,
+				HashSettings:      setHash,
+				StoreUserSettings: setStoreUser,
+				StoreUserErr:      errTest,
 			},
 			wantErr: true,
 			resErr:  errTest,
@@ -64,36 +63,9 @@ func TestAddUserCommand_Exec(t *testing.T) {
 		{
 			name: "4",
 			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
-				GetUserByUsernameErr:      entities.ErrNotFound,
-				GenerateSettings:          setGenerateID,
-				HashSettings:              setHash,
-				HashErr:                   errTest,
-			},
-			wantErr: true,
-			resErr:  errTest,
-		},
-		{
-			name: "5",
-			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
-				GetUserByUsernameErr:      entities.ErrNotFound,
-				GenerateSettings:          setGenerateID,
-				HashSettings:              setHash,
-				StoreUserSettings:         setStoreUser,
-				StoreUserErr:              errTest,
-			},
-			wantErr: true,
-			resErr:  errTest,
-		},
-		{
-			name: "6",
-			stage: stage{
-				GetUserByUsernameSettings: setGetUserByUsernameAdd,
-				GetUserByUsernameErr:      entities.ErrNotFound,
-				GenerateSettings:          setGenerateID,
-				HashSettings:              setHash,
-				StoreUserSettings:         setStoreUser,
+				GenerateSettings:  setGenerateID,
+				HashSettings:      setHash,
+				StoreUserSettings: setStoreUser,
 			},
 		},
 	}
@@ -130,10 +102,6 @@ func TestAddUserCommand_Exec(t *testing.T) {
 				Contacts:     contacts,
 			}
 
-			if tc.stage.GetUserByUsernameSettings != nil {
-				tc.stage.GetUserByUsernameSettings(ctx, it, storage, login, expectedUser, tc.stage.GetUserByUsernameErr)
-			}
-
 			if tc.stage.HashSettings != nil {
 				tc.stage.HashSettings(ctx, it, hasher, password, "hashed-pass", tc.stage.HashErr)
 			}
@@ -160,11 +128,6 @@ func TestAddUserCommand_Exec(t *testing.T) {
 			require.Equal(it, expectedUser.ID, res)
 		})
 	}
-}
-
-func setGetUserByUsernameAdd(ctx context.Context, t *testing.T, s *testdata.MockStorage, login string, user *entities.User, err error) {
-	t.Helper()
-	s.EXPECT().GetUserByUsername(ctx, login).Return(user, err)
 }
 
 func setHash(ctx context.Context, t *testing.T, h *testdata.MockHasher, password string, hash string, err error) {

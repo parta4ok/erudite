@@ -186,6 +186,7 @@ func (s *Server) Signin(resp http.ResponseWriter, req *http.Request) {
 // @Failure      400  {object}  httpx.ErrorResponse "Invalid request parameters"
 // @Failure      401  {object}  httpx.ErrorResponse "Unauthorized"
 // @Failure      403  {object}  httpx.ErrorResponse "Forbidden"
+// @Failure      404  {object}  httpx.ErrorResponse "Not found"
 // @Failure      409  {object}  httpx.ErrorResponse "Conflict"
 // @Failure      500  {object}  httpx.ErrorResponse "Internal server error"
 // @Router       /add-user [put]
@@ -318,6 +319,7 @@ func (s *Server) DeleteUser(resp http.ResponseWriter, req *http.Request) {
 // @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
 // @Failure      403 {object} httpx.ErrorResponse "Forbidden"
 // @Failure      404 {object} httpx.ErrorResponse "User not found"
+// @Failure      409 {object} httpx.ErrorResponse "Conflict"
 // @Failure      500 {object} httpx.ErrorResponse "Internal server error"
 // @Router       /update-user/{user_id} [patch]
 //

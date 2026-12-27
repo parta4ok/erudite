@@ -57,8 +57,9 @@ type Port struct {
 	connOpts []nats.Option
 
 	// Соединение пишет горутина Start, читают Ready и Stop — доступ через atomic.
-	nc           atomic.Pointer[nats.Conn]
-	subscription *nats.Subscription
+	nc atomic.Pointer[nats.Conn]
+	// Подписку пишет Start, читают consume и Stop — доступ через atomic.
+	subscription atomic.Pointer[nats.Subscription]
 
 	// inflight — токен «обработчик не работает»; Stop ждёт его наличия,
 	// чтобы сообщение, выбранное до отписки, доработало и подтвердилось.
@@ -141,7 +142,7 @@ func (p *Port) Start(ctx context.Context) error {
 	if err != nil {
 		return errors.Wrapf(err, "pull subscribe failure")
 	}
-	p.subscription = sub
+	p.subscription.Store(sub)
 
 	slog.Info("nats consumer started", "type", p.portType, "subject", p.cfg.Subject)
 
@@ -156,7 +157,7 @@ func (p *Port) consume(ctx context.Context) error {
 		default:
 		}
 
-		msgs, err := p.subscription.Fetch(1, nats.MaxWait(p.cfg.FetchTimeout))
+		msgs, err := p.subscription.Load().Fetch(1, nats.MaxWait(p.cfg.FetchTimeout))
 		if err != nil {
 			if errors.Is(err, nats.ErrTimeout) {
 				continue
@@ -269,10 +270,10 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // обработчика не дольше ctx: сообщение, выбранное до отписки, обрабатывается
 // и подтверждается. Соединение закрывает Start на выходе.
 func (p *Port) Stop(ctx context.Context) error {
-	if p.subscription != nil {
+	if sub := p.subscription.Load(); sub != nil {
 		// Отписка по закрытому соединению — не ошибка остановки: соединение
 		// закрывает Start на выходе, выборки по нему уже нет.
-		if err := p.subscription.Unsubscribe(); err != nil && !errors.Is(err, nats.ErrConnectionClosed) {
+		if err := sub.Unsubscribe(); err != nil && !errors.Is(err, nats.ErrConnectionClosed) {
 			slog.Error("nats unsubscribe failure", "type", p.portType, "error", err.Error())
 		}
 	}

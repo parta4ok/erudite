@@ -3,13 +3,16 @@ package base
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"mime/multipart"
+	"net"
 	"net/smtp"
 	"net/textproto"
 	"strings"
+	"time"
 
 	"github.com/parta4ok/kvs/notificationhub/internal/cases"
 	"github.com/parta4ok/kvs/notificationhub/internal/entities"
@@ -17,8 +20,98 @@ import (
 	"github.com/pkg/errors"
 )
 
+// sendTimeout ограничивает один вызов канала: потребитель подтверждает по
+// одному с AckWait 30 с, и цепочка «telegram → mail» (10 с + 10 с) должна
+// укладываться в него — при недоступном SMTP обработка не занимает
+// сетевой таймаут ОС (study_platform-50a.15).
+const sendTimeout = 10 * time.Second
+
 // sendMail — точка подмены отправки в тестах.
-var sendMail = smtp.SendMail
+var sendMail = sendMailDeadline
+
+// sendMailDeadline повторяет smtp.SendMail с общим дедлайном на вызов:
+// соединение устанавливается net.Dialer с ctx, команды ограничены
+// SetDeadline — горутина с отменой не нужна, чтение из сокета
+// отваливается по дедлайну.
+//
+//nolint:funlen //ok
+func sendMailDeadline(ctx context.Context, addr string, a smtp.Auth, from string,
+	to []string, msg []byte,
+) error {
+	if err := validateLine(from); err != nil {
+		return err
+	}
+	for _, recp := range to {
+		if err := validateLine(recp); err != nil {
+			return err
+		}
+	}
+
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+
+	deadline := time.Now().Add(sendTimeout)
+
+	conn, err := (&net.Dialer{Timeout: sendTimeout}).DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close() //nolint:errcheck //ok
+
+	if err = conn.SetDeadline(deadline); err != nil {
+		return err
+	}
+
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return err
+	}
+
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err = c.StartTLS(&tls.Config{ServerName: host}); err != nil { //nolint:gosec //ok
+			return err
+		}
+	}
+
+	ok, _ := c.Extension("AUTH")
+	if a != nil && ok {
+		if err = c.Auth(a); err != nil {
+			return err
+		}
+	}
+
+	if err = c.Mail(from); err != nil {
+		return err
+	}
+	for _, recp := range to {
+		if err = c.Rcpt(recp); err != nil {
+			return err
+		}
+	}
+
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err = w.Write(msg); err != nil {
+		return err
+	}
+	if err = w.Close(); err != nil {
+		return err
+	}
+
+	return c.Quit()
+}
+
+// validateLine — как в net/smtp: адрес в командной строке не содержит CR/LF.
+func validateLine(line string) error {
+	if strings.ContainsAny(line, "\r\n") {
+		return errors.New("smtp: A line must not contain CR or LF")
+	}
+	return nil
+}
 
 var (
 	_ cases.Notifier = (*MailNotifier)(nil)
@@ -116,6 +209,7 @@ func (m *MailNotifier) Notify(ctx context.Context, message entities.Event) error
 	}
 
 	err = sendMail(
+		ctx,
 		fmt.Sprintf("%s:%s", m.host, m.basePort),
 		auth,
 		m.baseMail,

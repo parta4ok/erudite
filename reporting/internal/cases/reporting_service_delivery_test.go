@@ -1,11 +1,7 @@
 package cases_test
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +9,7 @@ import (
 	"github.com/parta4ok/kvs/reporting/internal/cases/testdata"
 	"github.com/parta4ok/kvs/reporting/internal/entities"
 	entitiesTestdata "github.com/parta4ok/kvs/reporting/internal/entities/testdata"
+	"github.com/parta4ok/kvs/toolkit/pkg/testlogs"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -27,57 +24,6 @@ const (
 	authFailureMessage   = "get linked users failure"
 	groupNotFoundMessage = "group not found"
 )
-
-// lockedBuffer: лог пишут горутины воркера и обработчика ошибок.
-type lockedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *lockedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.buf.Write(p)
-}
-
-func (b *lockedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.buf.String()
-}
-
-func captureLogs(t *testing.T) *lockedBuffer {
-	t.Helper()
-
-	logs := &lockedBuffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	return logs
-}
-
-// hasLogRecord сообщает, есть ли в логе запись, содержащую все подстроки wants.
-func hasLogRecord(logs string, wants ...string) bool {
-	for _, record := range strings.Split(logs, "\n") {
-		found := true
-
-		for _, want := range wants {
-			if !strings.Contains(record, want) {
-				found = false
-				break
-			}
-		}
-
-		if found {
-			return true
-		}
-	}
-
-	return false
-}
 
 // newSessionService возвращает сервис с одним воркером и моками зависимостей;
 // ожидания задаёт тест.
@@ -279,7 +225,7 @@ func TestReportingService_ProcessSessionResult_Panic(t *testing.T) {
 // GetLinkedUsers — штатный исход, предупреждение с user_id, отчёта нет.
 func TestReportingService_ProcessSessionResult_StudentWithoutMentor(t *testing.T) {
 	// Без t.Parallel(): тест подменяет slog.Default.
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 
 	service, authClient, _, _ := newSessionService(t)
 
@@ -288,9 +234,9 @@ func TestReportingService_ProcessSessionResult_StudentWithoutMentor(t *testing.T
 	require.NoError(t, service.ProcessSessionResult(
 		context.Background(), newSessionResult(t, studentID), ""))
 
-	require.True(t, hasLogRecord(logs.String(), "level=WARN", "user_id="+studentID),
+	require.True(t, testlogs.LogContains(logs.String(), "level=WARN", "user_id="+studentID),
 		"expected Warn record with user_id")
-	require.False(t, hasLogRecord(logs.String(), "level=ERROR"),
+	require.False(t, testlogs.LogContains(logs.String(), "level=ERROR"),
 		"no-recipient outcome must not be logged as error")
 }
 
@@ -326,7 +272,7 @@ func TestReportingService_ProcessSessionResult_DedupIDReachesPublisher(t *testin
 // задачи HTTP-пути логируется как ошибка, воркер продолжает выбирать задачи.
 func TestReportingService_WorkerSurvivesTaskPanic(t *testing.T) {
 	// Без t.Parallel(): тест подменяет slog.Default.
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
@@ -372,6 +318,6 @@ func TestReportingService_WorkerSurvivesTaskPanic(t *testing.T) {
 	awaitDelivered(t, delivered)
 
 	require.Eventually(t, func() bool {
-		return hasLogRecord(logs.String(), "level=ERROR", panicValue)
+		return testlogs.LogContains(logs.String(), "level=ERROR", panicValue)
 	}, 5*time.Second, 10*time.Millisecond, "expected Error record with the panic value")
 }

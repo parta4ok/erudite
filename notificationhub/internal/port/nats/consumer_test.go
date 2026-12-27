@@ -1,11 +1,8 @@
 package nats_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"log/slog"
-	"strings"
 	"testing"
 
 	natsDriver "github.com/nats-io/nats.go"
@@ -14,6 +11,7 @@ import (
 	"github.com/parta4ok/kvs/notificationhub/internal/port/testdata"
 	eventsv1 "github.com/parta4ok/kvs/toolkit/pkg/events/v1"
 	natsport "github.com/parta4ok/kvs/toolkit/pkg/port/nats"
+	"github.com/parta4ok/kvs/toolkit/pkg/testlogs"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -22,40 +20,6 @@ const (
 	testSubject         = "report.session_result"
 	registrationSubject = "report.short_password"
 )
-
-// captureLogs: consumer пишет через slog по умолчанию — перехватываем записи
-// в буфер, после теста возвращаем прежний логгер. Тесты с перехватом не
-// запускаются параллельно.
-func captureLogs(t *testing.T) *bytes.Buffer {
-	t.Helper()
-
-	logs := &bytes.Buffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	return logs
-}
-
-// logContains сообщает, есть ли в логе запись, содержащая все подстроки wants.
-func logContains(logs string, wants ...string) bool {
-	for _, record := range strings.Split(logs, "\n") {
-		found := true
-
-		for _, want := range wants {
-			if !strings.Contains(record, want) {
-				found = false
-				break
-			}
-		}
-
-		if found {
-			return true
-		}
-	}
-
-	return false
-}
 
 func newConsumer(t *testing.T) (*nats.Consumer, *testdata.MockMessageService) {
 	t.Helper()
@@ -100,8 +64,8 @@ func TestConsumer_HandleMessage_ReportReady(t *testing.T) {
 		})
 
 	data := marshalEvent(t, eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "<html>отчёт с ФИО студента</html>",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",
@@ -143,14 +107,14 @@ func TestConsumer_HandleMessage_DynamicRegistrationStarted(t *testing.T) {
 // вернётся в очередь с паузой; отказ и повторы пишет порт, своя запись
 // потребителя не нужна.
 func TestConsumer_HandleMessage_ReportSendError(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	consumer, svc := newConsumer(t)
 
 	svc.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(entities.ErrInternal)
 
 	data := marshalEvent(t, eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "<html>отчёт с ФИО студента</html>",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",
@@ -194,7 +158,7 @@ func TestConsumer_HandleMessage_RegistrationCodeSendError(t *testing.T) {
 // EC «Строка outbox без версии»: сообщение старого формата (до контракта) —
 // подтверждение с предупреждением, сервис не вызан, тело в журнал не попадает.
 func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	consumer, _ := newConsumer(t)
 
 	oldLine := []byte(`{"event_type":"report.session_result_Иванов Иван","message_format":"html",` +
@@ -205,9 +169,9 @@ func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {
 	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
-	require.True(t, logContains(logsText, "level=WARN", testSubject, "unsupported event version"),
+	require.True(t, testlogs.LogContains(logsText, "level=WARN", testSubject, "unsupported event version"),
 		"expected Warn record with subject and reason")
-	require.False(t, logContains(logsText, "level=ERROR", "unsupported event version"),
+	require.False(t, testlogs.LogContains(logsText, "level=ERROR", "unsupported event version"),
 		"contract violation must not be logged as error")
 	require.NotContains(t, logsText, "секретный отчёт",
 		"message body must not appear in logs")
@@ -221,12 +185,12 @@ func TestConsumer_HandleMessage_EventWithoutVersion(t *testing.T) {
 // EC «Событие читается по контракту»: чужая version — подтверждение
 // с предупреждением, сервис не вызан, тело в журнал не попадает.
 func TestConsumer_HandleMessage_UnsupportedVersion(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	consumer, _ := newConsumer(t)
 
 	env, err := eventsv1.NewEnvelope(eventsv1.ReportReadyEventType, eventsv1.ReportReady{
-		Kind:   eventsv1.KindSessionResult,
-		Format: eventsv1.FormatHTML,
+		Kind:    eventsv1.KindSessionResult,
+		Format:  eventsv1.FormatHTML,
 		Content: "секретный отчёт",
 		Recipient: eventsv1.Recipient{
 			ID:       "mentor-1",
@@ -243,9 +207,9 @@ func TestConsumer_HandleMessage_UnsupportedVersion(t *testing.T) {
 	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
-	require.True(t, logContains(logsText, "level=WARN", testSubject, "unsupported event version"),
+	require.True(t, testlogs.LogContains(logsText, "level=WARN", testSubject, "unsupported event version"),
 		"expected Warn record with subject and reason")
-	require.False(t, logContains(logsText, "level=ERROR", "unsupported event version"),
+	require.False(t, testlogs.LogContains(logsText, "level=ERROR", "unsupported event version"),
 		"contract violation must not be logged as error")
 	require.NotContains(t, logsText, "секретный отчёт",
 		"message body must not appear in logs")
@@ -254,7 +218,7 @@ func TestConsumer_HandleMessage_UnsupportedVersion(t *testing.T) {
 // EC «Битое событие»: не-JSON — подтверждение с ошибкой, сервис не вызан,
 // фрагменты тела в журнал не попадают.
 func TestConsumer_HandleMessage_MalformedEvent(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	consumer, _ := newConsumer(t)
 
 	broken := []byte(`{"event_type":"ReportReady","version":"1","payload":{"content":"секрет`)
@@ -263,7 +227,7 @@ func TestConsumer_HandleMessage_MalformedEvent(t *testing.T) {
 	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
-	require.True(t, logContains(logsText, "level=ERROR", testSubject, "malformed event message"),
+	require.True(t, testlogs.LogContains(logsText, "level=ERROR", testSubject, "malformed event message"),
 		"expected Error record with subject and reason")
 	require.NotContains(t, logsText, "секрет",
 		"message body must not appear in logs")
@@ -272,7 +236,7 @@ func TestConsumer_HandleMessage_MalformedEvent(t *testing.T) {
 // EC «Битое событие»: event_type, который hub не обрабатывает, — подтверждение
 // с ошибкой, сервис не вызан, тело в журнал не попадает.
 func TestConsumer_HandleMessage_EventTypeMismatch(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	consumer, _ := newConsumer(t)
 
 	data := marshalEvent(t, eventsv1.SessionCompletedEventType, eventsv1.SessionCompleted{
@@ -287,7 +251,7 @@ func TestConsumer_HandleMessage_EventTypeMismatch(t *testing.T) {
 	require.NoError(t, err, "contract violation is acknowledged without redelivery")
 
 	logsText := logs.String()
-	require.True(t, logContains(logsText, "level=ERROR", testSubject, "event type mismatch"),
+	require.True(t, testlogs.LogContains(logsText, "level=ERROR", testSubject, "event type mismatch"),
 		"expected Error record with subject and reason")
 	require.NotContains(t, logsText, "секретный вопрос",
 		"message body must not appear in logs")

@@ -187,6 +187,10 @@ services:
         image: reporting-service
         env_file: .env
         restart: always
+        # Худший случай доработки очереди HTTP-пути при остановке —
+        # таймаут порта 5 с + очередь × async_timeout / воркеры (60 с),
+        # расчёт — docs/adr/report-delivery.md, раздел 5 (study_platform-50a.18).
+        stop_grace_period: 90s
         depends_on:
             nats:
                 condition: service_healthy

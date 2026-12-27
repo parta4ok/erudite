@@ -4,13 +4,21 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"strconv"
+	"time"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/parta4ok/kvs/notificationhub/internal/cases"
 	"github.com/parta4ok/kvs/notificationhub/internal/entities"
 	"github.com/parta4ok/kvs/toolkit/pkg/tracer"
 )
+
+// sendTimeout ограничивает один вызов канала: потребитель подтверждает по
+// одному с AckWait 30 с, и цепочка «telegram → mail» (10 с + 10 с) должна
+// укладываться в него — при недоступном канале обработка не занимает
+// сетевой таймаут ОС (study_platform-50a.15).
+const sendTimeout = 10 * time.Second
 
 var (
 	_ cases.Notifier = (*TelegramNotifier)(nil)
@@ -32,7 +40,7 @@ type TelegramNotifier struct {
 }
 
 func NewTelegramNotifier(next cases.Notifier, token string) (*TelegramNotifier, error) {
-	bot, err := tgbotapi.NewBotAPI(token)
+	bot, err := newBot(token, tgbotapi.APIEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +48,12 @@ func NewTelegramNotifier(next cases.Notifier, token string) (*TelegramNotifier, 
 		bot:  bot,
 		next: next,
 	}, nil
+}
+
+// newBot создаёт клиента с таймаутом и опрашивает getMe; тесты подменяют
+// endpoint фиктивным сервером.
+func newBot(token, apiEndpoint string) (*tgbotapi.BotAPI, error) {
+	return tgbotapi.NewBotAPIWithClient(token, apiEndpoint, &http.Client{Timeout: sendTimeout})
 }
 
 func (tg *TelegramNotifier) Notify(ctx context.Context, message entities.Event) error {
@@ -76,10 +90,16 @@ func (tg *TelegramNotifier) Notify(ctx context.Context, message entities.Event) 
 		Reader: fileReader,
 	})
 
-	_, err = tg.bot.Send(document)
-	if err != nil {
-		span.SetError(err)
-		slog.Warn("Recipient telegram send document failure:" + err.Error())
+	// Канал не вызывается по отменённому ctx: остановка приложения не
+	// упирается в сетевой таймаут ОС, сообщение остаётся неподтверждённым
+	// и доставляется повторно.
+	sendErr := ctx.Err()
+	if sendErr == nil {
+		_, sendErr = tg.bot.Send(document)
+	}
+	if sendErr != nil {
+		span.SetError(sendErr)
+		slog.Warn("Recipient telegram send document failure:" + sendErr.Error())
 		if nextNotifier := tg.Next(); nextNotifier != nil {
 			return nextNotifier.Notify(ctx, message)
 		}

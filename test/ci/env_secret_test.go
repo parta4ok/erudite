@@ -232,28 +232,29 @@ func TestRunScriptsDoNotInlineExpressions(t *testing.T) {
 	}
 }
 
-// TestEnvFileKeepsExactSecretValues: шаг создания .env в composite-действии
-// setup-environment обязан записать в .env входы mail-password и
-// tg-bot-token байт-в-байт, даже если значение содержит кавычки, $ и
-// обратные кавычки, и не должен выполнять оболочку по значению.
-// Ключи .env называются так, как переменные читает приложение
-// (EMAIL_PASSWORD, TG_BOT_TOKEN).
-func TestEnvFileKeepsExactSecretValues(t *testing.T) {
-	const action = ".github/actions/setup-environment/action.yml"
-	content := read(t, filepath.Join(repoRoot(t), action))
+const setupEnvAction = ".github/actions/setup-environment/action.yml"
+
+// buildEnvFile выполняет в песочнице run-скрипты действия setup-environment,
+// пишущие .env, и возвращает разобранный .env. По ходу проверяет инварианты
+// шага: каждый $VAR авторского скрипта объявлен в env: шага, оболочка не
+// выполняет код из значений. Без bash поведенческую часть проверить нельзя:
+// builder-стадия dockerfile — alpine, где его нет; тест обязателен там,
+// где bash есть.
+func buildEnvFile(t *testing.T) map[string]string {
+	t.Helper()
+
+	content := read(t, filepath.Join(repoRoot(t), setupEnvAction))
 	var targets []runBlock
-	for _, b := range extractRunBlocks(action, content) {
+	for _, b := range extractRunBlocks(setupEnvAction, content) {
 		if strings.Contains(b.script, ".env") {
 			targets = append(targets, b)
 		}
 	}
 	if len(targets) == 0 {
-		t.Fatalf("в %s не найден run-скрипт, пишущий .env", action)
+		t.Fatalf("в %s не найден run-скрипт, пишущий .env", setupEnvAction)
 	}
 
 	dir := t.TempDir()
-	// Без bash поведенческую часть проверить нельзя: builder-стадия
-	// dockerfile — alpine, где его нет; тест обязателен там, где bash есть.
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("bash не установлен — builder-стадия dockerfile на alpine; поведенческая проверка выполняется там, где bash есть")
@@ -266,27 +267,37 @@ func TestEnvFileKeepsExactSecretValues(t *testing.T) {
 		// объявлен в env: шага — иначе в CI он раскроется в пустоту.
 		for _, name := range varRefs(b.script) {
 			if _, ok := envVars[name]; !ok {
-				t.Errorf("%s:%d: скрипт читает $%s, но env: шага его не объявляет — в CI значение будет пустым", action, b.line, name)
+				t.Errorf("%s:%d: скрипт читает $%s, но env: шага его не объявляет — в CI значение будет пустым", setupEnvAction, b.line, name)
 			}
 		}
 
 		cmd := exec.Command(bash, "-e", "-c", script)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), envSlice(envVars)...)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s:%d: run-скрипт упал при спецсимволах во входах: %v\nвывод:\n%s\nскрипт после подстановки:\n%s", action, b.line, err, out, script)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s:%d: run-скрипт упал: %v\nвывод:\n%s\nскрипт после подстановки:\n%s", setupEnvAction, b.line, err, out, script)
 		}
 	}
 
 	got := parseEnv(read(t, filepath.Join(dir, ".env")))
+	if marks, _ := filepath.Glob(filepath.Join(dir, "pwned_by_*")); len(marks) > 0 {
+		t.Errorf("%s: bash выполнил код из значения секрета (подстановка команды): %v", setupEnvAction, marks)
+	}
+	return got
+}
+
+// TestEnvFileKeepsExactSecretValues: шаг создания .env в composite-действии
+// setup-environment обязан записать в .env входы mail-password и
+// tg-bot-token байт-в-байт, даже если значение содержит кавычки, $ и
+// обратные кавычки, и не должен выполнять оболочку по значению.
+// Ключи .env называются так, как переменные читает приложение
+// (EMAIL_PASSWORD, TG_BOT_TOKEN).
+func TestEnvFileKeepsExactSecretValues(t *testing.T) {
+	got := buildEnvFile(t)
 	for key, want := range map[string]string{"EMAIL_PASSWORD": mailValue, "TG_BOT_TOKEN": tgValue} {
 		if got[key] != want {
-			t.Errorf("%s: %s в .env искажён спецсимволами\n получено: %q\nожидаемо: %q", action, key, got[key], want)
+			t.Errorf("%s: %s в .env искажён спецсимволами\n получено: %q\nожидаемо: %q", setupEnvAction, key, got[key], want)
 		}
-	}
-	if marks, _ := filepath.Glob(filepath.Join(dir, "pwned_by_*")); len(marks) > 0 {
-		t.Errorf("%s: bash выполнил код из значения секрета (подстановка команды): %v", action, marks)
 	}
 }
 
@@ -301,35 +312,7 @@ func TestEnvFileProvidesVariablesAppsRead(t *testing.T) {
 		t.Fatal("в исходниках сервисов не найдено ни одной читаемой переменной окружения — проверка .env бессмысленна")
 	}
 
-	const action = ".github/actions/setup-environment/action.yml"
-	content := read(t, filepath.Join(repoRoot(t), action))
-	var targets []runBlock
-	for _, b := range extractRunBlocks(action, content) {
-		if strings.Contains(b.script, ".env") {
-			targets = append(targets, b)
-		}
-	}
-	if len(targets) == 0 {
-		t.Fatalf("в %s не найден run-скрипт, пишущий .env", action)
-	}
-
-	dir := t.TempDir()
-	// Без bash поведенческую часть проверить нельзя: builder-стадия
-	// dockerfile — alpine, где его нет; тест обязателен там, где bash есть.
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		t.Skip("bash не установлен — builder-стадия dockerfile на alpine; поведенческая проверка выполняется там, где bash есть")
-	}
-	for _, b := range targets {
-		cmd := exec.Command(bash, "-e", "-c", render(b.script))
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), envSlice(stepEnv(stepScope(content, b.line)))...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%s:%d: run-скрипт упал при фиктивных входах: %v\nвывод:\n%s", action, b.line, err, out)
-		}
-	}
-
-	got := parseEnv(read(t, filepath.Join(dir, ".env")))
+	got := buildEnvFile(t)
 	var missing []string
 	for _, name := range names {
 		if _, ok := got[name]; !ok {
@@ -337,7 +320,7 @@ func TestEnvFileProvidesVariablesAppsRead(t *testing.T) {
 		}
 	}
 	if len(missing) > 0 {
-		t.Errorf("%s: .env не содержит переменные, которые читает приложение: %v — сервис упадёт на старте; .env собирает шаг «Create .env from secrets» в этом файле, ключ в нём должен называться так, как читает приложение", action, missing)
+		t.Errorf("%s: .env не содержит переменные, которые читает приложение: %v — сервис упадёт на старте; .env собирает шаг «Create .env from secrets» в этом файле, ключ в нём должен называться так, как читает приложение", setupEnvAction, missing)
 	}
 }
 

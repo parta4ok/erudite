@@ -1,17 +1,16 @@
 package nats
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parta4ok/kvs/toolkit/pkg/testlogs"
 )
 
 // fakeDelivery подменяет ответ серверу: считает подтверждения и паузы повтора.
@@ -37,40 +36,6 @@ func (f *fakeDelivery) NakWithDelay(delay time.Duration, _ ...nats.AckOpt) error
 }
 
 var _ delivery = (*fakeDelivery)(nil)
-
-// captureLogs: порт пишет через slog по умолчанию — перехватываем записи
-// в буфер, после теста возвращаем прежний логгер. Тесты с перехватом не
-// запускаются параллельно.
-func captureLogs(t *testing.T) *bytes.Buffer {
-	t.Helper()
-
-	logs := &bytes.Buffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	return logs
-}
-
-// logContains сообщает, есть ли в логе запись, содержащая все подстроки wants.
-func logContains(logs string, wants ...string) bool {
-	for _, record := range strings.Split(logs, "\n") {
-		found := true
-
-		for _, want := range wants {
-			if !strings.Contains(record, want) {
-				found = false
-				break
-			}
-		}
-
-		if found {
-			return true
-		}
-	}
-
-	return false
-}
 
 func newTestPort(t *testing.T) *Port {
 	t.Helper()
@@ -116,7 +81,7 @@ func TestPort_RetryDelay(t *testing.T) {
 
 // D2 «nil» — подтверждение без записи в журнал.
 func TestPort_Settle_SuccessAcksWithoutLog(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	p := newTestPort(t)
 	d := &fakeDelivery{metadata: &nats.MsgMetadata{NumDelivered: 1}}
 
@@ -131,7 +96,7 @@ func TestPort_Settle_SuccessAcksWithoutLog(t *testing.T) {
 // номером попытки. Маркер соединён с ошибкой домена errors.Join: errors.Is
 // находит и маркер порта, и sentinel домена.
 func TestPort_Settle_TerminalErrorAcksAndLogsError(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	p := newTestPort(t)
 	d := &fakeDelivery{metadata: &nats.MsgMetadata{NumDelivered: 2}}
 
@@ -144,7 +109,7 @@ func TestPort_Settle_TerminalErrorAcksAndLogsError(t *testing.T) {
 
 	require.Equal(t, 1, d.acks)
 	require.Equal(t, 0, d.naks)
-	require.True(t, logContains(logs.String(), "level=ERROR", "settle.test",
+	require.True(t, testlogs.LogContains(logs.String(), "level=ERROR", "settle.test",
 		"group not found", "attempt=2"), "expected Error record with subject, reason and attempt")
 }
 
@@ -167,7 +132,7 @@ func TestPort_Settle_TemporaryErrorNaksWithPause(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("attempt_%d", tc.attempt), func(t *testing.T) {
-			logs := captureLogs(t)
+			logs := testlogs.CaptureLogs(t)
 			p := newTestPort(t)
 			d := &fakeDelivery{metadata: &nats.MsgMetadata{NumDelivered: tc.attempt}}
 
@@ -176,10 +141,10 @@ func TestPort_Settle_TemporaryErrorNaksWithPause(t *testing.T) {
 			require.Equal(t, 0, d.acks, "temporary error must not be acknowledged")
 			require.Equal(t, 1, d.naks)
 			require.Equal(t, tc.want, d.nakDelay)
-			require.True(t, logContains(logs.String(), "level=WARN", "settle.test",
+			require.True(t, testlogs.LogContains(logs.String(), "level=WARN", "settle.test",
 				"auth unavailable", fmt.Sprintf("attempt=%d", tc.attempt)),
 				"expected Warn record with subject, reason and attempt")
-			require.True(t, logContains(logs.String(), "level=WARN", "pause="+tc.want.String()),
+			require.True(t, testlogs.LogContains(logs.String(), "level=WARN", "pause="+tc.want.String()),
 				"expected Warn record with pause")
 		})
 	}
@@ -188,7 +153,7 @@ func TestPort_Settle_TemporaryErrorNaksWithPause(t *testing.T) {
 // D2: ошибка чтения метаданных — общий путь временной ошибки, как первая
 // попытка: NakWithDelay с первой паузой.
 func TestPort_Settle_MetadataFailureTreatedAsFirstAttempt(t *testing.T) {
-	logs := captureLogs(t)
+	logs := testlogs.CaptureLogs(t)
 	p := newTestPort(t)
 	d := &fakeDelivery{metaErr: errors.New("metadata unavailable")}
 
@@ -197,7 +162,7 @@ func TestPort_Settle_MetadataFailureTreatedAsFirstAttempt(t *testing.T) {
 	require.Equal(t, 0, d.acks)
 	require.Equal(t, 1, d.naks)
 	require.Equal(t, retryDelays[0], d.nakDelay)
-	require.True(t, logContains(logs.String(), "level=WARN", "settle.test", "auth unavailable"),
+	require.True(t, testlogs.LogContains(logs.String(), "level=WARN", "settle.test", "auth unavailable"),
 		"expected Warn record with reason")
 }
 

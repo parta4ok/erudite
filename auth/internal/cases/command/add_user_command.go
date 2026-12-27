@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/pkg/errors"
 
@@ -20,15 +21,19 @@ type AddUserCommand struct {
 	hasher    common.Hasher
 	generator common.IDGenerator
 
+	rights RightsVocabulary
+
 	user *entities.User
 }
 
 func NewAddUserCommand(storage common.Storage, hasher common.Hasher,
-	generator common.IDGenerator, user *entities.User) *AddUserCommand {
+	generator common.IDGenerator, rights RightsVocabulary, user *entities.User) *AddUserCommand {
 	return &AddUserCommand{
 		storage:   storage,
 		hasher:    hasher,
 		generator: generator,
+
+		rights: rights,
 
 		user: user,
 	}
@@ -42,6 +47,21 @@ func (command *AddUserCommand) Exec(ctx context.Context) (string, error) {
 
 	if command.user == nil {
 		return "", errors.Wrap(entities.ErrInvalidParam, "user not set")
+	}
+
+	for _, right := range command.user.Rights {
+		if !slices.Contains(command.rights.Rights, right) {
+			err := errors.Wrapf(entities.ErrInvalidParam, "unknown right %q", right)
+			slog.Error("unknown right", "error", err.Error())
+			span.SetError(err)
+			return "", err
+		}
+	}
+
+	if err := entities.ValidatePassword(command.user.PasswordHash); err != nil {
+		slog.Error("validate password failure", "error", err.Error())
+		span.SetError(err)
+		return "", err
 	}
 
 	userID, err := command.generator.Generate(ctx)

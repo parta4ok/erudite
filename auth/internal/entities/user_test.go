@@ -215,3 +215,59 @@ func TestNewUser(t *testing.T) {
 		})
 	}
 }
+
+func TestValidatePassword(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		password string
+		wantErr  error
+	}{
+		{
+			name:     "empty password",
+			password: "",
+			wantErr:  entities.ErrUnprocessableEntity,
+		},
+		{
+			name:     "seven characters",
+			password: "1234567",
+			wantErr:  entities.ErrUnprocessableEntity,
+		},
+		{
+			name:     "seven cyrillic characters",
+			password: "пароль1",
+			wantErr:  entities.ErrUnprocessableEntity,
+		},
+		{
+			name:     "eight characters",
+			password: "12345678",
+			wantErr:  nil,
+		},
+		{
+			name:     "eight cyrillic characters",
+			password: "пароль12",
+			wantErr:  nil,
+		},
+		{
+			name:     "uuid as password",
+			password: uuid.NewString(),
+			wantErr:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(tc *testing.T) {
+			tc.Parallel()
+
+			err := entities.ValidatePassword(tt.password)
+			if tt.wantErr != nil {
+				require.ErrorIs(tc, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(tc, err)
+		})
+	}
+}

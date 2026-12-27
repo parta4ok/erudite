@@ -14,10 +14,12 @@ import (
 	natsbroker "github.com/parta4ok/kvs/auth/internal/adapter/message_broker/nats"
 	"github.com/parta4ok/kvs/auth/internal/adapter/storage/postgres"
 	"github.com/parta4ok/kvs/auth/internal/cases"
+	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	grpcprivate "github.com/parta4ok/kvs/auth/internal/port/grpc/private"
 	"github.com/parta4ok/kvs/auth/internal/port/http/public"
+	"github.com/parta4ok/kvs/toolkit/pkg/accessor"
 	baseApplication "github.com/parta4ok/kvs/toolkit/pkg/application"
 	"github.com/parta4ok/kvs/toolkit/pkg/broker/nats/publisher"
 	"github.com/parta4ok/kvs/toolkit/pkg/middleware"
@@ -154,6 +156,17 @@ func (app *App) initCommandFactory(storage common.Storage,
 		cases.WithHasher(hasher),
 		cases.WithIDGenerator(generator),
 		cases.WithMessageBroker(messageBroker),
+		cases.WithRightsVocabulary(command.RightsVocabulary{
+			Rights: []string{
+				accessor.RoleAdmin,
+				accessor.RoleMentor,
+				accessor.RoleStudent,
+				accessor.RightUnlimitedSessions,
+				accessor.RightGetReport,
+			},
+			Admin:  accessor.RoleAdmin,
+			Mentor: accessor.RoleMentor,
+		}),
 	)
 	if err != nil {
 		err := errors.Wrap(err, "new command factory init failure")

@@ -38,6 +38,8 @@ var statusMap = httpx.StatusMap{
 	{Err: entities.ErrForbidden, Status: http.StatusForbidden},
 	{Err: entities.ErrNotFound, Status: http.StatusNotFound},
 	{Err: entities.ErrAlreadyExists, Status: http.StatusConflict},
+	{Err: entities.ErrInvalidState, Status: http.StatusConflict},
+	{Err: entities.ErrUnprocessableEntity, Status: http.StatusUnprocessableEntity},
 }
 
 type Server struct {

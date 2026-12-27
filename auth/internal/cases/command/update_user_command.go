@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/pkg/errors"
 
@@ -19,14 +20,18 @@ type UpdateUserCommand struct {
 	storage common.Storage
 	hasher  common.Hasher
 
+	rights RightsVocabulary
+
 	userUpdate *entities.UserUpdate
 }
 
-func NewUpdateUserCommand(storage common.Storage, hasher common.Hasher, user *entities.UserUpdate,
-) *UpdateUserCommand {
+func NewUpdateUserCommand(storage common.Storage, hasher common.Hasher,
+	rights RightsVocabulary, user *entities.UserUpdate) *UpdateUserCommand {
 	return &UpdateUserCommand{
 		storage: storage,
 		hasher:  hasher,
+
+		rights: rights,
 
 		userUpdate: user,
 	}
@@ -41,7 +46,24 @@ func (command *UpdateUserCommand) Exec(ctx context.Context) (string, error) {
 		return "", errors.Wrap(entities.ErrInvalidParam, "user update data is empty")
 	}
 
+	if command.userUpdate.Rights != nil {
+		for _, right := range *command.userUpdate.Rights {
+			if !slices.Contains(command.rights.Rights, right) {
+				err := errors.Wrapf(entities.ErrInvalidParam, "unknown right %q", right)
+				slog.Error("unknown right", "error", err.Error())
+				span.SetError(err)
+				return "", err
+			}
+		}
+	}
+
 	if command.userUpdate.PasswordHash != nil {
+		if err := entities.ValidatePassword(*command.userUpdate.PasswordHash); err != nil {
+			slog.Error("validate password failure", "error", err.Error())
+			span.SetError(err)
+			return "", err
+		}
+
 		hash, err := command.hasher.Hash(ctx, *command.userUpdate.PasswordHash)
 		if err != nil {
 			err := errors.Wrap(err, "hash password failure")

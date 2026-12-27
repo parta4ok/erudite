@@ -286,6 +286,7 @@ func addUserRaw(t *testing.T, adminJWT string, user *UserDTO) (*http.Response, e
 
 func decodeErrorBody(t *testing.T, resp *http.Response, wantStatus int, wantMsg string) {
 	t.Helper()
+	t.Cleanup(func() { _ = resp.Body.Close() })
 
 	require.Equal(t, wantStatus, resp.StatusCode)
 	require.Equal(t, "application/json", resp.Header.Get("Content-Type"))
@@ -376,7 +377,9 @@ func TestUpdateUser_BusyName(t *testing.T) {
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&createdB))
 	defer deleteUser(t, adminJWT, createdB.UserID)
 
-	update := &UserDTO{Username: userA.Username}
+	update := &struct {
+		Username string `json:"username"`
+	}{Username: userA.Username}
 	data, err := json.Marshal(update)
 	require.NoError(t, err)
 
@@ -462,7 +465,9 @@ func TestUpdateUser_UnknownGroup(t *testing.T) {
 	userID, _ := createUser(t, adminJWT, "student")
 	defer deleteUser(t, adminJWT, userID)
 
-	update := &UserDTO{GroupID: uuid.NewString()}
+	update := &struct {
+		GroupID string `json:"group_id"`
+	}{GroupID: uuid.NewString()}
 	data, err := json.Marshal(update)
 	require.NoError(t, err)
 

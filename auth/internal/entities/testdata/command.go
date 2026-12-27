@@ -13,45 +13,44 @@ import (
 	context "context"
 	reflect "reflect"
 
-	entities "github.com/parta4ok/kvs/auth/internal/entities"
 	gomock "go.uber.org/mock/gomock"
 )
 
 // MockCommand is a mock of Command interface.
-type MockCommand struct {
+type MockCommand[T any] struct {
 	ctrl     *gomock.Controller
-	recorder *MockCommandMockRecorder
+	recorder *MockCommandMockRecorder[T]
 	isgomock struct{}
 }
 
 // MockCommandMockRecorder is the mock recorder for MockCommand.
-type MockCommandMockRecorder struct {
-	mock *MockCommand
+type MockCommandMockRecorder[T any] struct {
+	mock *MockCommand[T]
 }
 
 // NewMockCommand creates a new mock instance.
-func NewMockCommand(ctrl *gomock.Controller) *MockCommand {
-	mock := &MockCommand{ctrl: ctrl}
-	mock.recorder = &MockCommandMockRecorder{mock}
+func NewMockCommand[T any](ctrl *gomock.Controller) *MockCommand[T] {
+	mock := &MockCommand[T]{ctrl: ctrl}
+	mock.recorder = &MockCommandMockRecorder[T]{mock}
 	return mock
 }
 
 // EXPECT returns an object that allows the caller to indicate expected use.
-func (m *MockCommand) EXPECT() *MockCommandMockRecorder {
+func (m *MockCommand[T]) EXPECT() *MockCommandMockRecorder[T] {
 	return m.recorder
 }
 
 // Exec mocks base method.
-func (m *MockCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (m *MockCommand[T]) Exec(ctx context.Context) (T, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Exec", ctx)
-	ret0, _ := ret[0].(*entities.CommandResult)
+	ret0, _ := ret[0].(T)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Exec indicates an expected call of Exec.
-func (mr *MockCommandMockRecorder) Exec(ctx any) *gomock.Call {
+func (mr *MockCommandMockRecorder[T]) Exec(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exec", reflect.TypeOf((*MockCommand)(nil).Exec), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exec", reflect.TypeOf((*MockCommand[T])(nil).Exec), ctx)
 }

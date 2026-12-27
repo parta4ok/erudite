@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/parta4ok/kvs/auth/internal/cases"
+	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common/testdata"
 	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/stretchr/testify/require"
@@ -123,6 +124,7 @@ func TestCommandFactory_NewIntrospectCommand(t *testing.T) {
 
 	cmd := factory.NewIntrospectCommand("jwt-token")
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.IntrospectCommand{}, cmd)
 }
 
 func TestCommandFactory_NewSignInCommand(t *testing.T) {
@@ -142,6 +144,7 @@ func TestCommandFactory_NewSignInCommand(t *testing.T) {
 
 	cmd := factory.NewSignInCommand("user", "pass")
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.SignInCommand{}, cmd)
 }
 
 func TestCommandFactory_NewAddUserCommand(t *testing.T) {
@@ -165,6 +168,7 @@ func TestCommandFactory_NewAddUserCommand(t *testing.T) {
 
 	cmd := factory.NewAddUserCommand(user)
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.AddUserCommand{}, cmd)
 }
 
 func TestCommandFactory_NewDeleteUserCommand(t *testing.T) {
@@ -185,6 +189,7 @@ func TestCommandFactory_NewDeleteUserCommand(t *testing.T) {
 
 	cmd := factory.NewDeleteUserCommand("test_user_id")
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.DeleteUserCommand{}, cmd)
 }
 
 func TestCommandFactory_NewUpdateUserCommand(t *testing.T) {
@@ -205,6 +210,7 @@ func TestCommandFactory_NewUpdateUserCommand(t *testing.T) {
 
 	cmd := factory.NewUpdateUserCommand(&entities.UserUpdate{ID: uuid.NewString()})
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.UpdateUserCommand{}, cmd)
 }
 
 func TestCommandFactory_NewGetLinkedUsersCommand(t *testing.T) {
@@ -226,4 +232,5 @@ func TestCommandFactory_NewGetLinkedUsersCommand(t *testing.T) {
 	cmd := factory.NewGetLinkedUsersCommand(uuid.NewString())
 	require.NoError(t, err)
 	require.NotNil(t, cmd)
+	require.IsType(t, &command.GetLinkedUsersCommand{}, cmd)
 }

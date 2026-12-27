@@ -72,7 +72,7 @@ func TestGetAllUsersCommand_Exec(t *testing.T) {
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Payload: expectedUsers}, res)
+			require.Equal(it, expectedUsers, res)
 		})
 	}
 }

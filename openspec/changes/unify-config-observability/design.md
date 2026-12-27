@@ -18,7 +18,7 @@
 
 ### D2: Схема ключей
 
-`<service>.http.public.addr`, `<service>.http.private.addr` (question), `<service>.grpc.private.addr` (auth), `<service>.storage.postgres.dsn`, `<service>.nats.url`, `<service>.nats.*` (subject/timeout по сервису), `<service>.tracing.enabled`, `<service>.tracing.endpoint`, `<service>.shutdown_timeout`. `kvs.*` → `question.*`. Мёртвые ключи удаляются. Секреты — только через env (см. `complete-authorization` D7).
+`<service>.http.public.addr`, `<service>.http.private.addr` (question), `<service>.grpc.private.addr` (auth), `<service>.storage.postgres.dsn`, `<service>.nats.url`, `<service>.nats.*` (subject/timeout по сервису), `<service>.tracing.enabled`, `<service>.tracing.endpoint`, `<service>.shutdown_timeout`. `kvs.*` → `question.*`. Мёртвые ключи удаляются. Секреты auth читаются из окружения здесь (`auth.jwt.secret`, `auth.storage.postgres.dsn` → `AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN`; в yaml — заглушки) — перенесены из `complete-authorization` решением владельца 2026-12-27.
 
 ### D3: Проверка схемы
 

@@ -41,10 +41,10 @@ func (m *MockCommandFactory) EXPECT() *MockCommandFactoryMockRecorder {
 }
 
 // NewAddGroupCommand mocks base method.
-func (m *MockCommandFactory) NewAddGroupCommand(title, linkedID string) entities.Command {
+func (m *MockCommandFactory) NewAddGroupCommand(title, linkedID string) entities.Command[string] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewAddGroupCommand", title, linkedID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[string])
 	return ret0
 }
 
@@ -55,10 +55,10 @@ func (mr *MockCommandFactoryMockRecorder) NewAddGroupCommand(title, linkedID any
 }
 
 // NewAddUserCommand mocks base method.
-func (m *MockCommandFactory) NewAddUserCommand(user *entities.User) entities.Command {
+func (m *MockCommandFactory) NewAddUserCommand(user *entities.User) entities.Command[string] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewAddUserCommand", user)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[string])
 	return ret0
 }
 
@@ -69,10 +69,10 @@ func (mr *MockCommandFactoryMockRecorder) NewAddUserCommand(user any) *gomock.Ca
 }
 
 // NewDeleteUserCommand mocks base method.
-func (m *MockCommandFactory) NewDeleteUserCommand(userID string) entities.Command {
+func (m *MockCommandFactory) NewDeleteUserCommand(userID string) entities.Command[struct{}] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewDeleteUserCommand", userID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[struct{}])
 	return ret0
 }
 
@@ -83,10 +83,10 @@ func (mr *MockCommandFactoryMockRecorder) NewDeleteUserCommand(userID any) *gomo
 }
 
 // NewDynamicRegisterCommand mocks base method.
-func (m *MockCommandFactory) NewDynamicRegisterCommand(userID, provider string) entities.Command {
+func (m *MockCommandFactory) NewDynamicRegisterCommand(userID, provider string) entities.Command[struct{}] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewDynamicRegisterCommand", userID, provider)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[struct{}])
 	return ret0
 }
 
@@ -97,10 +97,10 @@ func (mr *MockCommandFactoryMockRecorder) NewDynamicRegisterCommand(userID, prov
 }
 
 // NewGetAllGroupsCommand mocks base method.
-func (m *MockCommandFactory) NewGetAllGroupsCommand() entities.Command {
+func (m *MockCommandFactory) NewGetAllGroupsCommand() entities.Command[[]*entities.Group] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetAllGroupsCommand")
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[[]*entities.Group])
 	return ret0
 }
 
@@ -111,10 +111,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetAllGroupsCommand() *gomock.Call 
 }
 
 // NewGetAllUsersCommand mocks base method.
-func (m *MockCommandFactory) NewGetAllUsersCommand() entities.Command {
+func (m *MockCommandFactory) NewGetAllUsersCommand() entities.Command[[]*entities.User] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetAllUsersCommand")
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[[]*entities.User])
 	return ret0
 }
 
@@ -125,10 +125,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetAllUsersCommand() *gomock.Call {
 }
 
 // NewGetGroupTitleByIDCommand mocks base method.
-func (m *MockCommandFactory) NewGetGroupTitleByIDCommand(groupID string) entities.Command {
+func (m *MockCommandFactory) NewGetGroupTitleByIDCommand(groupID string) entities.Command[string] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetGroupTitleByIDCommand", groupID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[string])
 	return ret0
 }
 
@@ -139,10 +139,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetGroupTitleByIDCommand(groupID an
 }
 
 // NewGetLinkedUsersCommand mocks base method.
-func (m *MockCommandFactory) NewGetLinkedUsersCommand(userID string) entities.Command {
+func (m *MockCommandFactory) NewGetLinkedUsersCommand(userID string) entities.Command[*entities.LinkedUsers] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetLinkedUsersCommand", userID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[*entities.LinkedUsers])
 	return ret0
 }
 
@@ -153,10 +153,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetLinkedUsersCommand(userID any) *
 }
 
 // NewGetMentorGroupsCommand mocks base method.
-func (m *MockCommandFactory) NewGetMentorGroupsCommand(mentorID string) entities.Command {
+func (m *MockCommandFactory) NewGetMentorGroupsCommand(mentorID string) entities.Command[[]*entities.Group] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetMentorGroupsCommand", mentorID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[[]*entities.Group])
 	return ret0
 }
 
@@ -167,10 +167,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetMentorGroupsCommand(mentorID any
 }
 
 // NewGetUserByIDCommand mocks base method.
-func (m *MockCommandFactory) NewGetUserByIDCommand(userID string) entities.Command {
+func (m *MockCommandFactory) NewGetUserByIDCommand(userID string) entities.Command[*entities.User] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewGetUserByIDCommand", userID)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[*entities.User])
 	return ret0
 }
 
@@ -181,10 +181,10 @@ func (mr *MockCommandFactoryMockRecorder) NewGetUserByIDCommand(userID any) *gom
 }
 
 // NewIntrospectCommand mocks base method.
-func (m *MockCommandFactory) NewIntrospectCommand(cjwt string) entities.Command {
+func (m *MockCommandFactory) NewIntrospectCommand(cjwt string) entities.Command[*entities.UserClaims] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewIntrospectCommand", cjwt)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[*entities.UserClaims])
 	return ret0
 }
 
@@ -195,10 +195,10 @@ func (mr *MockCommandFactoryMockRecorder) NewIntrospectCommand(cjwt any) *gomock
 }
 
 // NewSignInCommand mocks base method.
-func (m *MockCommandFactory) NewSignInCommand(userName, password string) entities.Command {
+func (m *MockCommandFactory) NewSignInCommand(userName, password string) entities.Command[string] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewSignInCommand", userName, password)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[string])
 	return ret0
 }
 
@@ -209,10 +209,10 @@ func (mr *MockCommandFactoryMockRecorder) NewSignInCommand(userName, password an
 }
 
 // NewUpdateUserCommand mocks base method.
-func (m *MockCommandFactory) NewUpdateUserCommand(user *entities.UserUpdate) entities.Command {
+func (m *MockCommandFactory) NewUpdateUserCommand(user *entities.UserUpdate) entities.Command[string] {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewUpdateUserCommand", user)
-	ret0, _ := ret[0].(entities.Command)
+	ret0, _ := ret[0].(entities.Command[string])
 	return ret0
 }
 

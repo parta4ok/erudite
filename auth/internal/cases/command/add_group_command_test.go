@@ -6,7 +6,6 @@ import (
 
 	"github.com/parta4ok/kvs/auth/internal/cases/command"
 	"github.com/parta4ok/kvs/auth/internal/cases/common/testdata"
-	"github.com/parta4ok/kvs/auth/internal/entities"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -83,12 +82,12 @@ func TestAddGroupCommand_Exec(t *testing.T) {
 			res, err := command.Exec(ctx)
 			if tc.wantErr {
 				require.ErrorIs(it, err, tc.resErr)
-				require.Nil(it, res)
+				require.Empty(it, res)
 				return
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Message: generatedID}, res)
+			require.Equal(it, generatedID, res)
 		})
 	}
 }

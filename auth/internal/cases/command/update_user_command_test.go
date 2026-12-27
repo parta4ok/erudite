@@ -30,7 +30,6 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 	tests := []struct {
 		name    string
 		fields  fields
-		want    *entities.CommandResult
 		wantErr bool
 		resErr  error
 	}{
@@ -107,12 +106,12 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 
 			result, err := command.Exec(ctx)
 			if tc.wantErr {
-				require.Nil(it, result)
+				require.Empty(it, result)
 				require.ErrorIs(it, err, tc.resErr)
 				return
 			}
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Message: updatedUser.ID}, result)
+			require.Equal(it, updatedUser.ID, result)
 		})
 	}
 }

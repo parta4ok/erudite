@@ -72,7 +72,7 @@ func TestGetAllGroupsCommand_Exec(t *testing.T) {
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Payload: expectedGroups}, res)
+			require.Equal(it, expectedGroups, res)
 		})
 	}
 }

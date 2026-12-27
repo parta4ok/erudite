@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*AddUserCommand)(nil)
+	_ entities.Command[string] = (*AddUserCommand)(nil)
 )
 
 type AddUserCommand struct {
@@ -35,13 +35,13 @@ func NewAddUserCommand(storage common.Storage, hasher common.Hasher,
 }
 
 //nolint:funlen //ok
-func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *AddUserCommand) Exec(ctx context.Context) (string, error) {
 	slog.Info("AddUserCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "AddUserCommandExecSpan")
 	defer cancel()
 
 	if command.user == nil {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "user not set")
+		return "", errors.Wrap(entities.ErrInvalidParam, "user not set")
 	}
 
 	_, err := command.storage.GetUserByUsername(ctx, command.user.Username)
@@ -50,7 +50,7 @@ func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResul
 			err = errors.Wrap(err, "get user by user id")
 			slog.Error("get user by user id", "error", err.Error())
 			span.SetError(err)
-			return nil, err
+			return "", err
 		}
 	}
 
@@ -59,7 +59,7 @@ func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResul
 			command.user.Username)
 		slog.Error("user name %s already exists", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	userID, err := command.generator.Generate(ctx)
@@ -67,7 +67,7 @@ func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResul
 		err := errors.Wrap(err, "generate failure")
 		slog.Error("generate failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	hash, err := command.hasher.Hash(ctx, command.user.PasswordHash)
@@ -75,7 +75,7 @@ func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResul
 		err := errors.Wrap(err, "hash password failure")
 		slog.Error("hash password failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	user := &entities.User{
@@ -92,9 +92,9 @@ func (command *AddUserCommand) Exec(ctx context.Context) (*entities.CommandResul
 		err = errors.Wrap(err, "store user failure")
 		slog.Error("store user failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	slog.Info("AddUserCommand exec completed")
-	return &entities.CommandResult{Success: true, Message: user.ID}, nil
+	return user.ID, nil
 }

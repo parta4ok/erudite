@@ -28,18 +28,13 @@ func NewCommandIntrospector(factory cases.CommandFactory) (*CommandIntrospector,
 
 func (introspector *CommandIntrospector) Introspect(ctx context.Context, token string,
 ) (*accessor.Claims, error) {
-	res, err := introspector.factory.NewIntrospectCommand(token).Exec(ctx)
+	claims, err := introspector.factory.NewIntrospectCommand(token).Exec(ctx)
 	if err != nil {
 		if errors.Is(err, entities.ErrInvalidJWT) ||
 			errors.Is(err, entities.ErrNotFound) {
 			return nil, errors.Wrap(middleware.ErrUnauthorized, "introspect")
 		}
 		return nil, errors.Wrap(entities.ErrInternal, "introspect")
-	}
-
-	claims, ok := res.Payload.(*entities.UserClaims)
-	if !ok {
-		return nil, errors.Wrap(entities.ErrInternal, "assert claims failure")
 	}
 
 	return &accessor.Claims{

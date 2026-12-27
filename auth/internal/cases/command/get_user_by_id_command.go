@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*GetUserByIDCommand)(nil)
+	_ entities.Command[*entities.User] = (*GetUserByIDCommand)(nil)
 )
 
 type GetUserByIDCommand struct {
@@ -29,7 +29,7 @@ func NewGetUserByIDCommand(storage common.Storage, userID string) *GetUserByIDCo
 	}
 }
 
-func (command *GetUserByIDCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *GetUserByIDCommand) Exec(ctx context.Context) (*entities.User, error) {
 	slog.Info("GetUserByIDCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "GetUserByIDCommandSpan")
 	defer cancel()
@@ -47,8 +47,5 @@ func (command *GetUserByIDCommand) Exec(ctx context.Context) (*entities.CommandR
 	}
 
 	slog.Info("GetUserByIDCommand exec completed")
-	return &entities.CommandResult{
-		Success: true,
-		Payload: user,
-	}, nil
+	return user, nil
 }

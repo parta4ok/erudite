@@ -68,11 +68,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			path:   "/auth/v1/signin",
 			body:   `{"username": "admin@kvs.ru", "password": "password123"}`,
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Message: "jwt-token",
-				}, nil)
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("jwt-token", nil)
 				factory.EXPECT().NewSignInCommand("admin@kvs.ru", "password123").Return(command)
 			},
 			wantStatus: http.StatusOK,
@@ -83,11 +80,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			path:   "/auth/v1/add-user",
 			body:   `{"username": "u1", "password": "p", "fullname": "F", "rights": ["read"]}`,
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Message: "user-id",
-				}, nil)
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("user-id", nil)
 				factory.EXPECT().NewAddUserCommand(gomock.Any()).Return(command)
 			},
 			wantStatus: http.StatusCreated,
@@ -98,11 +92,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			path:   "/auth/v1/update-user/user-1",
 			body:   `{}`,
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Message: "user-1",
-				}, nil)
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("user-1", nil)
 				factory.EXPECT().NewUpdateUserCommand(gomock.Any()).Return(command)
 			},
 			wantStatus: http.StatusOK,
@@ -113,11 +104,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			path:   "/auth/v1/add-group",
 			body:   `{"title": "T", "mentor_id": "m1"}`,
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Message: "group-id",
-				}, nil)
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("group-id", nil)
 				factory.EXPECT().NewAddGroupCommand("T", "m1").Return(command)
 			},
 			wantStatus: http.StatusCreated,
@@ -128,11 +116,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			path:   "/auth/v1/mentor-groups",
 			claims: &accessor.Claims{Subject: "mentor-id"},
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Payload: []*entities.Group{},
-				}, nil)
+				command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{}, nil)
 				factory.EXPECT().NewGetMentorGroupsCommand("mentor-id").Return(command)
 			},
 			wantStatus: http.StatusOK,
@@ -142,11 +127,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			method: http.MethodGet,
 			path:   "/auth/v1/users",
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Payload: []*entities.User{},
-				}, nil)
+				command := entitiestestdata.NewMockCommand[[]*entities.User](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return([]*entities.User{}, nil)
 				factory.EXPECT().NewGetAllUsersCommand().Return(command)
 			},
 			wantStatus: http.StatusOK,
@@ -156,11 +138,8 @@ func TestServer_BodyWriteFailure_NoSecondHeader(t *testing.T) {
 			method: http.MethodGet,
 			path:   "/auth/v1/groups",
 			setup: func(factory *casetestdata.MockCommandFactory, ctrl *gomock.Controller) {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Payload: []*entities.Group{},
-				}, nil)
+				command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{}, nil)
 				factory.EXPECT().NewGetAllGroupsCommand().Return(command)
 			},
 			wantStatus: http.StatusOK,

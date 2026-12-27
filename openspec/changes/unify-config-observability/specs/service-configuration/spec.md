@@ -36,3 +36,17 @@ CI SHALL проверять `deployment/*.yaml` на соответствие с
 
 - **WHEN** в `deployment/question.yaml` добавлен ключ `question.session.day_session_limt`
 - **THEN** проверка схемы падает с именем неизвестного ключа
+
+### Requirement: Секреты из окружения
+
+JWT-секрет и DSN хранилища auth SHALL читаться из окружения по общей схеме (`AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN`); отсутствие или пустое значение → сервис не стартует с понятной ошибкой. В `deployment/auth.yaml` для них SHALL оставаться только заглушки; реальные значения в репозитории SHALL отсутствовать.
+
+#### Scenario: Старт без секрета
+
+- **WHEN** auth запускается без `AUTH_JWT_SECRET`
+- **THEN** процесс завершается с ошибкой конфигурации до открытия портов
+
+#### Scenario: Проверка репозитория
+
+- **WHEN** выполняется `git grep -l erudite_secret -- . ':!openspec'`
+- **THEN** результат пуст

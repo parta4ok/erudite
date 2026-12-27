@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*GetGroupTitleByIDCommand)(nil)
+	_ entities.Command[string] = (*GetGroupTitleByIDCommand)(nil)
 )
 
 type GetGroupTitleByIDCommand struct {
@@ -29,14 +29,13 @@ func NewGetGroupTitleByIDCommand(storage common.Storage, groupID string) *GetGro
 	}
 }
 
-func (command *GetGroupTitleByIDCommand) Exec(ctx context.Context) (
-	*entities.CommandResult, error) {
+func (command *GetGroupTitleByIDCommand) Exec(ctx context.Context) (string, error) {
 	slog.Info("GetGroupTitleByIDCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "GetGroupTitleByIDCommandSpan")
 	defer cancel()
 
 	if command.groupID == "" {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "group id not set")
+		return "", errors.Wrap(entities.ErrInvalidParam, "group id not set")
 	}
 
 	groupID, err := command.storage.GetGroupTitleByID(ctx, command.groupID)
@@ -44,12 +43,9 @@ func (command *GetGroupTitleByIDCommand) Exec(ctx context.Context) (
 		err = errors.Wrap(err, "GetGroupTitleByID")
 		slog.Error("GetGroupTitleByID", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	slog.Info("GetGroupTitleByIDCommand exec completed")
-	return &entities.CommandResult{
-		Success: true,
-		Payload: groupID,
-	}, nil
+	return groupID, nil
 }

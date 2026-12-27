@@ -73,11 +73,8 @@ func TestServer_GetMentorGroups(t *testing.T) {
 			factory := casetestdata.NewMockCommandFactory(ctrl)
 
 			if tc.groups != nil {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Payload: tc.groups,
-				}, nil)
+				command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return(tc.groups, nil)
 
 				// The mentor is the token subject, not a path parameter.
 				factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
@@ -138,7 +135,7 @@ func TestServer_Signin(t *testing.T) {
 		rawBody    string
 		username   string
 		password   string
-		execResult *entities.CommandResult
+		execResult string
 		execErr    error
 		wantStatus int
 		wantBody   string
@@ -147,7 +144,7 @@ func TestServer_Signin(t *testing.T) {
 			name:       "signin without token",
 			username:   "admin@kvs.ru",
 			password:   "password123",
-			execResult: &entities.CommandResult{Success: true, Message: "jwt-token"},
+			execResult: "jwt-token",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"token": "jwt-token"}`,
 		},
@@ -156,7 +153,7 @@ func TestServer_Signin(t *testing.T) {
 			rawBody:    `{"username": "admin@kvs.ru", "password": "password123"}`,
 			username:   "admin@kvs.ru",
 			password:   "password123",
-			execResult: &entities.CommandResult{Success: true, Message: "jwt-token"},
+			execResult: "jwt-token",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"token": "jwt-token"}`,
 		},
@@ -211,8 +208,8 @@ func TestServer_Signin(t *testing.T) {
 
 			factory := casetestdata.NewMockCommandFactory(ctrl)
 
-			if tc.execResult != nil || tc.execErr != nil {
-				command := entitiestestdata.NewMockCommand(ctrl)
+			if tc.execResult != "" || tc.execErr != nil {
+				command := entitiestestdata.NewMockCommand[string](ctrl)
 				command.EXPECT().Exec(gomock.Any()).Return(tc.execResult, tc.execErr)
 
 				factory.EXPECT().NewSignInCommand(tc.username, tc.password).Return(command)
@@ -304,8 +301,8 @@ func TestServer_Signin_TableRows(t *testing.T) {
 
 			factory := casetestdata.NewMockCommandFactory(ctrl)
 
-			command := entitiestestdata.NewMockCommand(ctrl)
-			command.EXPECT().Exec(gomock.Any()).Return(nil, tc.execErr)
+			command := entitiestestdata.NewMockCommand[string](ctrl)
+			command.EXPECT().Exec(gomock.Any()).Return("", tc.execErr)
 			factory.EXPECT().NewSignInCommand("admin@kvs.ru", "password123").Return(command)
 
 			svc, err := public.New(public.WithFactory(factory))

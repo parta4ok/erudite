@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*GetMentorGroupsCommand)(nil)
+	_ entities.Command[[]*entities.Group] = (*GetMentorGroupsCommand)(nil)
 )
 
 type GetMentorGroupsCommand struct {
@@ -28,7 +28,7 @@ func NewGetMentorGroupsCommand(storage common.Storage, mentorID string) *GetMent
 	}
 }
 
-func (command *GetMentorGroupsCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *GetMentorGroupsCommand) Exec(ctx context.Context) ([]*entities.Group, error) {
 	slog.Info("GetMentorGroupsCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "GetMentorGroupsCommandExecSpan")
 	defer cancel()
@@ -45,10 +45,6 @@ func (command *GetMentorGroupsCommand) Exec(ctx context.Context) (*entities.Comm
 		return nil, err
 	}
 
-	result := &entities.CommandResult{
-		Success: true,
-		Payload: groups,
-	}
 	slog.Info("GetMentorGroupsCommand exec finished")
-	return result, nil
+	return groups, nil
 }

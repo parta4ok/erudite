@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*GetLinkedUsersCommand)(nil)
+	_ entities.Command[*entities.LinkedUsers] = (*GetLinkedUsersCommand)(nil)
 )
 
 type GetLinkedUsersCommand struct {
@@ -29,7 +29,7 @@ func NewGetLinkedUsersCommand(storage common.Storage, userID string) *GetLinkedU
 	}
 }
 
-func (command *GetLinkedUsersCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *GetLinkedUsersCommand) Exec(ctx context.Context) (*entities.LinkedUsers, error) {
 	slog.Info("GetLinkedUserCommand exec started", slog.String("student_id", command.userID))
 	ctx, span, cancel := tracer.Start(ctx, "GetLinkedUsersCommandExecSpan")
 	defer cancel()
@@ -47,5 +47,5 @@ func (command *GetLinkedUsersCommand) Exec(ctx context.Context) (*entities.Comma
 	}
 
 	slog.Info("GetLinkedUsersCommand exec completed")
-	return &entities.CommandResult{Success: true, Payload: linkedUsers}, nil
+	return linkedUsers, nil
 }

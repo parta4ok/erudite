@@ -111,16 +111,13 @@ func TestIntrospectCommand_Exec(t *testing.T) {
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{
-				Success: true,
-				Payload: &entities.UserClaims{
-					Username: user.Username,
-					Issuer:   claims.Issuer,
-					Audience: claims.Audience,
-					Subject:  user.ID,
-					Rights:   user.Rights,
-					GroupID:  user.GroupID,
-				},
+			require.Equal(it, &entities.UserClaims{
+				Username: user.Username,
+				Issuer:   claims.Issuer,
+				Audience: claims.Audience,
+				Subject:  user.ID,
+				Rights:   user.Rights,
+				GroupID:  user.GroupID,
 			}, res)
 		})
 	}

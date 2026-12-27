@@ -7,6 +7,7 @@
 ## What Changes
 
 - `toolkit/pkg/config`: загрузчик конфигурации (viper + `AutomaticEnv` с префиксом сервиса) и типизированные структуры с валидацией при старте — отсутствующий или невалидный ключ завершает запуск с указанием ключа; молчаливые fallback'ы удалены.
+- Секреты auth читаются из окружения здесь — перенесены из `complete-authorization` решением владельца 2026-12-27: JWT-секрет и DSN приходят из `AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN`, в `deployment/auth.yaml` — заглушки; без значения сервис не стартует.
 - Единая схема ключей `<service>.http.public.addr`, `<service>.storage.postgres.dsn`, `<service>.nats.url`, `<service>.tracing.*`, `<service>.shutdown_timeout`; адрес — полная строка `host:port`; мёртвые ключи удалены; `deployment/*.yaml` приведены к схеме.
 - Observability: middleware request-id (`X-Request-Id`, генерируется при отсутствии, echoed в ответ, попадает в контекст и атрибуты span); логи «started/completed» → `Debug`; ошибка логируется один раз на границе (обработчик/порты), команды только оборачивают.
 
@@ -14,7 +15,7 @@
 
 ### New Capabilities
 
-- `service-configuration`: загрузка и валидация конфигурации сервисов.
+- `service-configuration`: загрузка и валидация конфигурации сервисов; секреты auth из окружения.
 - `service-observability`: идентификация запросов и уровни логирования.
 
 ## Impact

@@ -38,7 +38,7 @@ func TestCommandIntrospector_Introspect(t *testing.T) {
 	tests := []struct {
 		name      string
 		execErr   error
-		payload   interface{}
+		claims    *entities.UserClaims
 		wantErr   error
 		wantClaim *accessor.Claims
 	}{
@@ -58,13 +58,8 @@ func TestCommandIntrospector_Introspect(t *testing.T) {
 			wantErr: entities.ErrInternal,
 		},
 		{
-			name:    "unexpected payload maps to internal",
-			payload: "not-claims",
-			wantErr: entities.ErrInternal,
-		},
-		{
 			name:      "success maps claims",
-			payload:   claims,
+			claims:    claims,
 			wantClaim: &accessor.Claims{Username: "user", Issuer: "erudite", Audience: []string{"students"}, Subject: "1", Rights: []string{"admin"}, GroupID: "42"},
 		},
 	}
@@ -78,12 +73,9 @@ func TestCommandIntrospector_Introspect(t *testing.T) {
 			it.Cleanup(ctrl.Finish)
 
 			factory := casetestdata.NewMockCommandFactory(ctrl)
-			command := entitiestestdata.NewMockCommand(ctrl)
+			command := entitiestestdata.NewMockCommand[*entities.UserClaims](ctrl)
 
-			command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-				Success: true,
-				Payload: tc.payload,
-			}, tc.execErr)
+			command.EXPECT().Exec(gomock.Any()).Return(tc.claims, tc.execErr)
 
 			factory.EXPECT().NewIntrospectCommand("token").Return(command)
 

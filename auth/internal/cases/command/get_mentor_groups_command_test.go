@@ -75,7 +75,7 @@ func TestGetMentorGroupsCommand_Exec(t *testing.T) {
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Payload: expectedGroups}, res)
+			require.Equal(it, expectedGroups, res)
 		})
 	}
 }
@@ -94,11 +94,10 @@ func TestGetMentorGroupsCommand_ExecLogName(t *testing.T) {
 	storage := testdata.NewMockStorage(ctrl)
 	setGetMentorGroups(context.Background(), t, storage, "mentor-id", nil, nil)
 
-	res, err := command.NewGetMentorGroupsCommand(storage, "mentor-id").
+	_, err := command.NewGetMentorGroupsCommand(storage, "mentor-id").
 		Exec(context.Background())
 
 	require.NoError(t, err)
-	require.NotNil(t, res)
 	require.Contains(t, logs.String(), "GetMentorGroupsCommand exec started")
 	require.NotContains(t, logs.String(), "AddUserCommand exec started")
 }

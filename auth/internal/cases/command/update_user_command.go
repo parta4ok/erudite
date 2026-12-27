@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*UpdateUserCommand)(nil)
+	_ entities.Command[string] = (*UpdateUserCommand)(nil)
 )
 
 type UpdateUserCommand struct {
@@ -32,13 +32,13 @@ func NewUpdateUserCommand(storage common.Storage, hasher common.Hasher, user *en
 	}
 }
 
-func (command *UpdateUserCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *UpdateUserCommand) Exec(ctx context.Context) (string, error) {
 	slog.Info("UpdateUserCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "UpdateUserCommandExecSpan")
 	defer cancel()
 
 	if command.userUpdate == nil {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "user update data is empty")
+		return "", errors.Wrap(entities.ErrInvalidParam, "user update data is empty")
 	}
 
 	if command.userUpdate.PasswordHash != nil {
@@ -47,7 +47,7 @@ func (command *UpdateUserCommand) Exec(ctx context.Context) (*entities.CommandRe
 			err := errors.Wrap(err, "hash password failure")
 			slog.Error("hash password failure", "error", err.Error())
 			span.SetError(err)
-			return nil, err
+			return "", err
 		}
 		*command.userUpdate.PasswordHash = hash
 	}
@@ -56,9 +56,9 @@ func (command *UpdateUserCommand) Exec(ctx context.Context) (*entities.CommandRe
 		err = errors.Wrap(err, "update user failure")
 		slog.Error("update user failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	slog.Info("UpdateUserCommand exec completed")
-	return &entities.CommandResult{Success: true, Message: command.userUpdate.ID}, nil
+	return command.userUpdate.ID, nil
 }

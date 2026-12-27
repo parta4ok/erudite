@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*AddGroupCommand)(nil)
+	_ entities.Command[string] = (*AddGroupCommand)(nil)
 )
 
 type AddGroupCommand struct {
@@ -33,13 +33,13 @@ func NewAddGroupCommand(storage common.Storage, generator common.IDGenerator,
 	}
 }
 
-func (command *AddGroupCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *AddGroupCommand) Exec(ctx context.Context) (string, error) {
 	slog.Info("AddGroupCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "AddGroupCommandExecSpan")
 	defer cancel()
 
 	if command.title == "" || command.linkedID == "" {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "linkedID or group title not set")
+		return "", errors.Wrap(entities.ErrInvalidParam, "linkedID or group title not set")
 	}
 
 	gid, err := command.generator.Generate(ctx)
@@ -47,18 +47,15 @@ func (command *AddGroupCommand) Exec(ctx context.Context) (*entities.CommandResu
 		err := errors.Wrap(err, "generate failure")
 		slog.Error("generate failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	if err := command.storage.AddGroup(ctx, gid, command.title, command.linkedID); err != nil {
 		err := errors.Wrap(err, "add group failure")
 		slog.Error("add group failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
-	return &entities.CommandResult{
-		Success: true,
-		Message: gid,
-	}, nil
+	return gid, nil
 }

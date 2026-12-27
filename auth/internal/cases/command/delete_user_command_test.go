@@ -62,12 +62,11 @@ func TestDeleteUserCommand_Exec(t *testing.T) {
 			res, err := cmd.Exec(ctx)
 			if tc.wantErr {
 				require.ErrorIs(t, err, tc.resErr)
-				require.Nil(t, res)
+				require.Empty(t, res)
 				return
 			}
 			require.NoError(t, err)
-			require.NotNil(t, res)
-			require.True(t, res.Success)
+			require.Equal(t, struct{}{}, res)
 		})
 	}
 }

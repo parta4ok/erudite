@@ -76,12 +76,12 @@ func TestGetGroupTitleByIDCommand_Exec(t *testing.T) {
 			res, err := command.Exec(ctx)
 			if tc.wantErr {
 				require.ErrorIs(it, err, tc.resErr)
-				require.Nil(it, res)
+				require.Empty(it, res)
 				return
 			}
 
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Payload: expectedTitle}, res)
+			require.Equal(it, expectedTitle, res)
 		})
 	}
 }

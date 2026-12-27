@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*SignInCommand)(nil)
+	_ entities.Command[string] = (*SignInCommand)(nil)
 )
 
 type SignInCommand struct {
@@ -35,17 +35,17 @@ func NewSignInCommand(storage common.Storage, provider common.JWTProvider,
 	}
 }
 
-func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *SignInCommand) Exec(ctx context.Context) (string, error) {
 	slog.Info("SignIn command started")
 	ctx, span, cancel := tracer.Start(ctx, "SignInCommandExecSpan")
 	defer cancel()
 
 	if command.userName == "" {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "username is required")
+		return "", errors.Wrap(entities.ErrInvalidParam, "username is required")
 	}
 
 	if command.password == "" {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "password is required")
+		return "", errors.Wrap(entities.ErrInvalidParam, "password is required")
 	}
 
 	user, err := command.storage.GetUserByUsername(ctx, command.userName)
@@ -59,7 +59,7 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 		}
 		slog.Error("GetUserByUsername", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	isHash, err := command.hasher.IsHash(ctx, command.password, user.PasswordHash)
@@ -67,14 +67,14 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 		err = errors.Wrap(err, "IsHash failure")
 		slog.Error("IsHash failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	if !isHash {
 		err = errors.Wrap(entities.ErrInvalidPassword, "approvePassword failure")
 		slog.Error("approvePassword failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
 	jwt, err := command.jwtProvider.Generate(user)
@@ -82,8 +82,8 @@ func (command *SignInCommand) Exec(ctx context.Context) (*entities.CommandResult
 		err = errors.Wrap(err, "Generate JWT failure")
 		slog.Error("Generate JWT failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return "", err
 	}
 
-	return &entities.CommandResult{Success: true, Message: jwt}, nil
+	return jwt, nil
 }

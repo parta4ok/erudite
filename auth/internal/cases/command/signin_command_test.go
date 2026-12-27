@@ -138,11 +138,11 @@ func TestSignInCommand_Exec(t *testing.T) {
 			res, err := command.Exec(ctx)
 			if tc.wantErr {
 				require.ErrorIs(it, err, tc.resErr)
-				require.Nil(it, res)
+				require.Empty(it, res)
 				return
 			}
 			require.NoError(it, err)
-			require.Equal(it, &entities.CommandResult{Success: true, Message: jwt}, res)
+			require.Equal(it, jwt, res)
 		})
 	}
 }
@@ -163,7 +163,7 @@ func TestSignInCommand_Exec_EmptyUsername(t *testing.T) {
 
 	res, err := command.Exec(context.TODO())
 	require.ErrorIs(t, err, entities.ErrInvalidParam)
-	require.Nil(t, res)
+	require.Empty(t, res)
 }
 
 // 50a.1: неверный пароль при err == nil от IsHash — сообщение ошибки не несёт
@@ -195,7 +195,7 @@ func TestSignInCommand_Exec_WrongPasswordMessage(t *testing.T) {
 
 	res, err := command.Exec(context.TODO())
 	require.ErrorIs(t, err, entities.ErrInvalidPassword)
-	require.Nil(t, res)
+	require.Empty(t, res)
 	require.Equal(t, "approvePassword failure: invalid password", err.Error())
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*GetAllGroupsCommand)(nil)
+	_ entities.Command[[]*entities.Group] = (*GetAllGroupsCommand)(nil)
 )
 
 type GetAllGroupsCommand struct {
@@ -25,7 +25,7 @@ func NewGetAllGroupsCommand(storage common.Storage) *GetAllGroupsCommand {
 	}
 }
 
-func (command *GetAllGroupsCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *GetAllGroupsCommand) Exec(ctx context.Context) ([]*entities.Group, error) {
 	slog.Info("GetAllGroupsCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "GetAllGroupsCommandExecSpan")
 	defer cancel()
@@ -38,10 +38,6 @@ func (command *GetAllGroupsCommand) Exec(ctx context.Context) (*entities.Command
 		return nil, err
 	}
 
-	result := &entities.CommandResult{
-		Success: true,
-		Payload: groups,
-	}
 	slog.Info("GetAllGroupsCommand exec finished")
-	return result, nil
+	return groups, nil
 }

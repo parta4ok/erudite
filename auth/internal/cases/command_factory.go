@@ -9,19 +9,19 @@ import (
 
 //go:generate mockgen -source=command_factory.go -destination=./testdata/command_factory.go -package=testdata
 type CommandFactory interface {
-	NewIntrospectCommand(cjwt string) entities.Command
-	NewSignInCommand(userName string, password string) entities.Command
-	NewAddUserCommand(user *entities.User) entities.Command
-	NewDeleteUserCommand(userID string) entities.Command
-	NewUpdateUserCommand(user *entities.UserUpdate) entities.Command
-	NewGetLinkedUsersCommand(userID string) entities.Command
-	NewAddGroupCommand(title string, linkedID string) entities.Command
-	NewGetMentorGroupsCommand(mentorID string) entities.Command
-	NewGetUserByIDCommand(userID string) entities.Command
-	NewGetGroupTitleByIDCommand(groupID string) entities.Command
-	NewDynamicRegisterCommand(userID, provider string) entities.Command
-	NewGetAllUsersCommand() entities.Command
-	NewGetAllGroupsCommand() entities.Command
+	NewIntrospectCommand(cjwt string) entities.Command[*entities.UserClaims]
+	NewSignInCommand(userName string, password string) entities.Command[string]
+	NewAddUserCommand(user *entities.User) entities.Command[string]
+	NewDeleteUserCommand(userID string) entities.Command[struct{}]
+	NewUpdateUserCommand(user *entities.UserUpdate) entities.Command[string]
+	NewGetLinkedUsersCommand(userID string) entities.Command[*entities.LinkedUsers]
+	NewAddGroupCommand(title string, linkedID string) entities.Command[string]
+	NewGetMentorGroupsCommand(mentorID string) entities.Command[[]*entities.Group]
+	NewGetUserByIDCommand(userID string) entities.Command[*entities.User]
+	NewGetGroupTitleByIDCommand(groupID string) entities.Command[string]
+	NewDynamicRegisterCommand(userID, provider string) entities.Command[struct{}]
+	NewGetAllUsersCommand() entities.Command[[]*entities.User]
+	NewGetAllGroupsCommand() entities.Command[[]*entities.Group]
 }
 
 type commandFactory struct {
@@ -98,55 +98,62 @@ func NewCommandFactory(opts ...CommandFactoryOption) (CommandFactory, error) {
 	return factory, nil
 }
 
-func (cf *commandFactory) NewIntrospectCommand(jwt string) entities.Command {
+func (cf *commandFactory) NewIntrospectCommand(jwt string) entities.Command[*entities.UserClaims] {
 	return command.NewIntrospectCommand(jwt, cf.storage, cf.jwtProvider)
 }
 
-func (cf *commandFactory) NewSignInCommand(userName string, password string) entities.Command {
+func (cf *commandFactory) NewSignInCommand(userName string,
+	password string) entities.Command[string] {
 	return command.NewSignInCommand(cf.storage, cf.jwtProvider, cf.hasher, userName, password)
 }
 
-func (cf *commandFactory) NewAddUserCommand(user *entities.User) entities.Command {
+func (cf *commandFactory) NewAddUserCommand(user *entities.User) entities.Command[string] {
 	return command.NewAddUserCommand(cf.storage, cf.hasher, cf.idGenerator, user)
 }
 
-func (cf *commandFactory) NewDeleteUserCommand(userID string) entities.Command {
+func (cf *commandFactory) NewDeleteUserCommand(userID string) entities.Command[struct{}] {
 	return command.NewDeleteUserCommand(cf.storage, userID)
 }
 
-func (cf *commandFactory) NewUpdateUserCommand(userUpdate *entities.UserUpdate) entities.Command {
+func (cf *commandFactory) NewUpdateUserCommand(
+	userUpdate *entities.UserUpdate) entities.Command[string] {
 	return command.NewUpdateUserCommand(cf.storage, cf.hasher, userUpdate)
 }
 
-func (cf *commandFactory) NewGetLinkedUsersCommand(userID string) entities.Command {
+func (cf *commandFactory) NewGetLinkedUsersCommand(
+	userID string) entities.Command[*entities.LinkedUsers] {
 	return command.NewGetLinkedUsersCommand(cf.storage, userID)
 }
 
-func (cf *commandFactory) NewAddGroupCommand(title string, linkedID string) entities.Command {
+func (cf *commandFactory) NewAddGroupCommand(title string,
+	linkedID string) entities.Command[string] {
 	return command.NewAddGroupCommand(cf.storage, cf.idGenerator, title, linkedID)
 }
 
-func (cf *commandFactory) NewGetMentorGroupsCommand(mentorID string) entities.Command {
+func (cf *commandFactory) NewGetMentorGroupsCommand(
+	mentorID string) entities.Command[[]*entities.Group] {
 	return command.NewGetMentorGroupsCommand(cf.storage, mentorID)
 }
 
-func (cf *commandFactory) NewGetUserByIDCommand(userID string) entities.Command {
+func (cf *commandFactory) NewGetUserByIDCommand(userID string) entities.Command[*entities.User] {
 	return command.NewGetUserByIDCommand(cf.storage, userID)
 }
 
-func (cf *commandFactory) NewGetGroupTitleByIDCommand(groupID string) entities.Command {
+func (cf *commandFactory) NewGetGroupTitleByIDCommand(
+	groupID string) entities.Command[string] {
 	return command.NewGetGroupTitleByIDCommand(cf.storage, groupID)
 }
 
-func (cf *commandFactory) NewDynamicRegisterCommand(userID, provider string) entities.Command {
+func (cf *commandFactory) NewDynamicRegisterCommand(userID,
+	provider string) entities.Command[struct{}] {
 	return command.NewDynamicRegisterCommand(cf.storage, cf.idGenerator, cf.messageBroker,
 		userID, provider)
 }
 
-func (cf *commandFactory) NewGetAllUsersCommand() entities.Command {
+func (cf *commandFactory) NewGetAllUsersCommand() entities.Command[[]*entities.User] {
 	return command.NewGetAllUsersCommand(cf.storage)
 }
 
-func (cf *commandFactory) NewGetAllGroupsCommand() entities.Command {
+func (cf *commandFactory) NewGetAllGroupsCommand() entities.Command[[]*entities.Group] {
 	return command.NewGetAllGroupsCommand(cf.storage)
 }

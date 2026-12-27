@@ -61,11 +61,8 @@ func TestServer_AddUser(t *testing.T) {
 			factory := casetestdata.NewMockCommandFactory(ctrl)
 
 			if tc.created {
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-					Success: true,
-					Message: "u1",
-				}, nil)
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("u1", nil)
 
 				factory.EXPECT().NewAddUserCommand(expectedUser).Return(command)
 			}
@@ -123,11 +120,8 @@ func TestServer_UpdateUser(t *testing.T) {
 
 			factory := casetestdata.NewMockCommandFactory(ctrl)
 
-			command := entitiestestdata.NewMockCommand(ctrl)
-			command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-				Success: true,
-				Message: "u1",
-			}, nil)
+			command := entitiestestdata.NewMockCommand[string](ctrl)
+			command.EXPECT().Exec(gomock.Any()).Return("u1", nil)
 
 			factory.EXPECT().NewUpdateUserCommand(tc.update).Return(command)
 
@@ -159,18 +153,15 @@ func TestServer_GetAllUsers(t *testing.T) {
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
 
-	command := entitiestestdata.NewMockCommand(ctrl)
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: []*entities.User{{
-			ID:       "u1",
-			Username: "admin@kvs.ru",
-			FullName: "Admin",
-			Rights:   []string{"admin"},
-			Contacts: map[string]string{"email": "admin@kvs.ru"},
-			GroupID:  "g1",
-		}},
-	}, nil)
+	command := entitiestestdata.NewMockCommand[[]*entities.User](ctrl)
+	command.EXPECT().Exec(gomock.Any()).Return([]*entities.User{{
+		ID:       "u1",
+		Username: "admin@kvs.ru",
+		FullName: "Admin",
+		Rights:   []string{"admin"},
+		Contacts: map[string]string{"email": "admin@kvs.ru"},
+		GroupID:  "g1",
+	}}, nil)
 
 	factory.EXPECT().NewGetAllUsersCommand().Return(command)
 
@@ -205,11 +196,8 @@ func TestServer_GetAllGroups(t *testing.T) {
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
 
-	command := entitiestestdata.NewMockCommand(ctrl)
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: []*entities.Group{group},
-	}, nil)
+	command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
+	command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{group}, nil)
 
 	factory.EXPECT().NewGetAllGroupsCommand().Return(command)
 
@@ -240,11 +228,8 @@ func TestServer_AddGroup(t *testing.T) {
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
 
-	command := entitiestestdata.NewMockCommand(ctrl)
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Message: "g1",
-	}, nil)
+	command := entitiestestdata.NewMockCommand[string](ctrl)
+	command.EXPECT().Exec(gomock.Any()).Return("g1", nil)
 
 	// mentor_id is the wire name of the linked mentor id (design D7).
 	factory.EXPECT().NewAddGroupCommand("Group A", "m1").Return(command)

@@ -80,12 +80,9 @@ func TestAuthService_GetLinkedUsers(t *testing.T) {
 			it.Cleanup(ctrl.Finish)
 
 			factory := casetestdata.NewMockCommandFactory(ctrl)
-			command := entitiestestdata.NewMockCommand(ctrl)
+			command := entitiestestdata.NewMockCommand[*entities.LinkedUsers](ctrl)
 
-			command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-				Success: true,
-				Payload: &entities.LinkedUsers{Student: student, Recipient: tc.recipient},
-			}, nil)
+			command.EXPECT().Exec(gomock.Any()).Return(&entities.LinkedUsers{Student: student, Recipient: tc.recipient}, nil)
 
 			factory.EXPECT().NewGetLinkedUsersCommand(student.ID).Return(command)
 
@@ -111,12 +108,9 @@ func TestAuthService_GetMentorGroups_NoGroups(t *testing.T) {
 	t.Cleanup(ctrl.Finish)
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
-	command := entitiestestdata.NewMockCommand(ctrl)
+	command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
 
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: []*entities.Group{},
-	}, nil)
+	command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{}, nil)
 
 	factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
 
@@ -144,12 +138,9 @@ func TestAuthService_GetMentorGroups_StudentUsername(t *testing.T) {
 	t.Cleanup(ctrl.Finish)
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
-	command := entitiestestdata.NewMockCommand(ctrl)
+	command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
 
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: []*entities.Group{group},
-	}, nil)
+	command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{group}, nil)
 
 	factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
 
@@ -189,12 +180,9 @@ func TestAuthService_GetMentorGroups_LogName(t *testing.T) {
 	t.Cleanup(ctrl.Finish)
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
-	command := entitiestestdata.NewMockCommand(ctrl)
+	command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
 
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: []*entities.Group{},
-	}, nil)
+	command.EXPECT().Exec(gomock.Any()).Return([]*entities.Group{}, nil)
 
 	factory.EXPECT().NewGetMentorGroupsCommand(mentorID).Return(command)
 
@@ -221,12 +209,9 @@ func TestAuthService_GetLinkedUsers_LogName(t *testing.T) {
 	t.Cleanup(ctrl.Finish)
 
 	factory := casetestdata.NewMockCommandFactory(ctrl)
-	command := entitiestestdata.NewMockCommand(ctrl)
+	command := entitiestestdata.NewMockCommand[*entities.LinkedUsers](ctrl)
 
-	command.EXPECT().Exec(gomock.Any()).Return(&entities.CommandResult{
-		Success: true,
-		Payload: &entities.LinkedUsers{Student: &entities.User{ID: studentID}},
-	}, nil)
+	command.EXPECT().Exec(gomock.Any()).Return(&entities.LinkedUsers{Student: &entities.User{ID: studentID}}, nil)
 
 	factory.EXPECT().NewGetLinkedUsersCommand(studentID).Return(command)
 
@@ -240,96 +225,6 @@ func TestAuthService_GetLinkedUsers_LogName(t *testing.T) {
 	require.NotNil(t, resp)
 	require.Contains(t, logs.String(), "GetLinkedUsers started")
 	require.NotContains(t, logs.String(), "GetLinkedUser started")
-}
-
-// 9qt: Exec вернул (nil, nil) — Internal без паники; контракт интерфейса
-// команды не гарантирует непустой результат.
-func TestAuthService_NilResult(t *testing.T) {
-	t.Parallel()
-
-	rpcs := []struct {
-		name   string
-		expect func(factory *casetestdata.MockCommandFactory, cmd entities.Command)
-		invoke func(svc *private.AuthService) error
-	}{
-		{
-			name: "Introspect",
-			expect: func(factory *casetestdata.MockCommandFactory, cmd entities.Command) {
-				factory.EXPECT().NewIntrospectCommand("token").Return(cmd)
-			},
-			invoke: func(svc *private.AuthService) error {
-				_, err := svc.Introspect(context.Background(),
-					&authv1.IntrospectRequest{Token: "token"})
-				return err
-			},
-		},
-		{
-			name: "GetLinkedUsers",
-			expect: func(factory *casetestdata.MockCommandFactory, cmd entities.Command) {
-				factory.EXPECT().NewGetLinkedUsersCommand("some-id").Return(cmd)
-			},
-			invoke: func(svc *private.AuthService) error {
-				_, err := svc.GetLinkedUsers(context.Background(),
-					&authv1.GetLinkedUsersRequest{StudentId: "some-id"})
-				return err
-			},
-		},
-		{
-			name: "GetMentorGroups",
-			expect: func(factory *casetestdata.MockCommandFactory, cmd entities.Command) {
-				factory.EXPECT().NewGetMentorGroupsCommand("some-id").Return(cmd)
-			},
-			invoke: func(svc *private.AuthService) error {
-				_, err := svc.GetMentorGroups(context.Background(),
-					&authv1.GetMentorGroupsRequest{MentorId: "some-id"})
-				return err
-			},
-		},
-		{
-			name: "GetUserByID",
-			expect: func(factory *casetestdata.MockCommandFactory, cmd entities.Command) {
-				factory.EXPECT().NewGetUserByIDCommand("some-id").Return(cmd)
-			},
-			invoke: func(svc *private.AuthService) error {
-				_, err := svc.GetUserByID(context.Background(),
-					&authv1.GetUserByIDRequest{UserId: "some-id"})
-				return err
-			},
-		},
-		{
-			name: "GetGroupTitleByID",
-			expect: func(factory *casetestdata.MockCommandFactory, cmd entities.Command) {
-				factory.EXPECT().NewGetGroupTitleByIDCommand("some-id").Return(cmd)
-			},
-			invoke: func(svc *private.AuthService) error {
-				_, err := svc.GetGroupTitleByID(context.Background(),
-					&authv1.GetGroupTitleByIDRequest{GroupId: "some-id"})
-				return err
-			},
-		},
-	}
-
-	for _, rpc := range rpcs {
-		t.Run(rpc.name, func(it *testing.T) {
-			it.Parallel()
-
-			ctrl := gomock.NewController(it)
-			it.Cleanup(ctrl.Finish)
-
-			factory := casetestdata.NewMockCommandFactory(ctrl)
-			command := entitiestestdata.NewMockCommand(ctrl)
-			command.EXPECT().Exec(gomock.Any()).Return(nil, nil)
-			rpc.expect(factory, command)
-
-			svc, err := private.New(private.WithFactory(factory))
-			require.NoError(it, err)
-
-			err = rpc.invoke(svc)
-			require.Error(it, err)
-			require.Equal(it, codes.Internal, status.Code(err))
-			require.NotEmpty(it, status.Convert(err).Message())
-		})
-	}
 }
 
 // commandErrs — ошибки команд по таблице D2 (пункт 2): статус-код ошибки RPC.
@@ -364,13 +259,15 @@ func TestAuthService_StatusCodes(t *testing.T) {
 
 	rpcs := []struct {
 		name   string
-		expect func(factory *casetestdata.MockCommandFactory, id string, cmd entities.Command)
+		expect func(factory *casetestdata.MockCommandFactory, id string, err error, ctrl *gomock.Controller)
 		invoke func(svc *private.AuthService, id string) error
 	}{
 		{
 			name: "GetLinkedUsers",
-			expect: func(factory *casetestdata.MockCommandFactory, id string, cmd entities.Command) {
-				factory.EXPECT().NewGetLinkedUsersCommand(id).Return(cmd)
+			expect: func(factory *casetestdata.MockCommandFactory, id string, err error, ctrl *gomock.Controller) {
+				command := entitiestestdata.NewMockCommand[*entities.LinkedUsers](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return(nil, err)
+				factory.EXPECT().NewGetLinkedUsersCommand(id).Return(command)
 			},
 			invoke: func(svc *private.AuthService, id string) error {
 				_, err := svc.GetLinkedUsers(context.Background(),
@@ -380,8 +277,10 @@ func TestAuthService_StatusCodes(t *testing.T) {
 		},
 		{
 			name: "GetMentorGroups",
-			expect: func(factory *casetestdata.MockCommandFactory, id string, cmd entities.Command) {
-				factory.EXPECT().NewGetMentorGroupsCommand(id).Return(cmd)
+			expect: func(factory *casetestdata.MockCommandFactory, id string, err error, ctrl *gomock.Controller) {
+				command := entitiestestdata.NewMockCommand[[]*entities.Group](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return(nil, err)
+				factory.EXPECT().NewGetMentorGroupsCommand(id).Return(command)
 			},
 			invoke: func(svc *private.AuthService, id string) error {
 				_, err := svc.GetMentorGroups(context.Background(),
@@ -391,8 +290,10 @@ func TestAuthService_StatusCodes(t *testing.T) {
 		},
 		{
 			name: "GetUserByID",
-			expect: func(factory *casetestdata.MockCommandFactory, id string, cmd entities.Command) {
-				factory.EXPECT().NewGetUserByIDCommand(id).Return(cmd)
+			expect: func(factory *casetestdata.MockCommandFactory, id string, err error, ctrl *gomock.Controller) {
+				command := entitiestestdata.NewMockCommand[*entities.User](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return(nil, err)
+				factory.EXPECT().NewGetUserByIDCommand(id).Return(command)
 			},
 			invoke: func(svc *private.AuthService, id string) error {
 				_, err := svc.GetUserByID(context.Background(),
@@ -402,8 +303,10 @@ func TestAuthService_StatusCodes(t *testing.T) {
 		},
 		{
 			name: "GetGroupTitleByID",
-			expect: func(factory *casetestdata.MockCommandFactory, id string, cmd entities.Command) {
-				factory.EXPECT().NewGetGroupTitleByIDCommand(id).Return(cmd)
+			expect: func(factory *casetestdata.MockCommandFactory, id string, err error, ctrl *gomock.Controller) {
+				command := entitiestestdata.NewMockCommand[string](ctrl)
+				command.EXPECT().Exec(gomock.Any()).Return("", err)
+				factory.EXPECT().NewGetGroupTitleByIDCommand(id).Return(command)
 			},
 			invoke: func(svc *private.AuthService, id string) error {
 				_, err := svc.GetGroupTitleByID(context.Background(),
@@ -423,9 +326,7 @@ func TestAuthService_StatusCodes(t *testing.T) {
 				it.Cleanup(ctrl.Finish)
 
 				factory := casetestdata.NewMockCommandFactory(ctrl)
-				command := entitiestestdata.NewMockCommand(ctrl)
-				command.EXPECT().Exec(gomock.Any()).Return(nil, tc.err)
-				rpc.expect(factory, tc.reqID, command)
+				rpc.expect(factory, tc.reqID, tc.err, ctrl)
 
 				svc, err := private.New(private.WithFactory(factory))
 				require.NoError(it, err)

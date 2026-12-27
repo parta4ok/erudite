@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*DeleteUserCommand)(nil)
+	_ entities.Command[struct{}] = (*DeleteUserCommand)(nil)
 )
 
 type DeleteUserCommand struct {
@@ -28,24 +28,22 @@ func NewDeleteUserCommand(storage common.Storage, userID string) *DeleteUserComm
 	}
 }
 
-func (command *DeleteUserCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *DeleteUserCommand) Exec(ctx context.Context) (struct{}, error) {
 	slog.Info("DeleteUserCommand started")
 	ctx, span, cancel := tracer.Start(ctx, "DeleteUserCommandExecSpan")
 	defer cancel()
 
 	if command.userID == "" {
-		return nil, errors.Wrap(entities.ErrInvalidParam, "userID is incorrect")
+		return struct{}{}, errors.Wrap(entities.ErrInvalidParam, "userID is incorrect")
 	}
 
 	if err := command.storage.RemoveUser(ctx, command.userID); err != nil {
 		err = errors.Wrap(err, "RemoveUser failure")
 		slog.Error("RemoveUser failure", "error", err.Error())
 		span.SetError(err)
-		return nil, err
+		return struct{}{}, err
 	}
 
 	slog.Info("DeleteUserCommand exec completed")
-	return &entities.CommandResult{
-		Success: true,
-	}, nil
+	return struct{}{}, nil
 }

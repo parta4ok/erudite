@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	_ entities.Command = (*IntrospectCommand)(nil)
+	_ entities.Command[*entities.UserClaims] = (*IntrospectCommand)(nil)
 )
 
 type IntrospectCommand struct {
@@ -31,7 +31,7 @@ func NewIntrospectCommand(jwt string, storage common.Storage, provider common.JW
 	}
 }
 
-func (command *IntrospectCommand) Exec(ctx context.Context) (*entities.CommandResult, error) {
+func (command *IntrospectCommand) Exec(ctx context.Context) (*entities.UserClaims, error) {
 	slog.Info("IntrospectCommand exec started")
 	ctx, span, cancel := tracer.Start(ctx, "IntrospectCommandExecSpan")
 	defer cancel()
@@ -57,15 +57,12 @@ func (command *IntrospectCommand) Exec(ctx context.Context) (*entities.CommandRe
 	}
 
 	slog.Info("IntrospectCommand exec completed")
-	return &entities.CommandResult{
-		Success: true,
-		Payload: &entities.UserClaims{
-			Subject:  user.ID,
-			Username: user.Username,
-			Rights:   user.Rights,
-			GroupID:  user.GroupID,
-			Issuer:   userClaims.Issuer,
-			Audience: userClaims.Audience,
-		},
+	return &entities.UserClaims{
+		Subject:  user.ID,
+		Username: user.Username,
+		Rights:   user.Rights,
+		GroupID:  user.GroupID,
+		Issuer:   userClaims.Issuer,
+		Audience: userClaims.Audience,
 	}, nil
 }

@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE auth.users DROP CONSTRAINT IF EXISTS users_uid_key;
+ALTER TABLE auth.users DROP CONSTRAINT IF EXISTS users_name_key;
+
+COMMIT;

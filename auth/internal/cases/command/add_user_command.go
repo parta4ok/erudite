@@ -44,24 +44,6 @@ func (command *AddUserCommand) Exec(ctx context.Context) (string, error) {
 		return "", errors.Wrap(entities.ErrInvalidParam, "user not set")
 	}
 
-	_, err := command.storage.GetUserByUsername(ctx, command.user.Username)
-	if err != nil {
-		if !errors.Is(err, entities.ErrNotFound) {
-			err = errors.Wrap(err, "get user by user id")
-			slog.Error("get user by user id", "error", err.Error())
-			span.SetError(err)
-			return "", err
-		}
-	}
-
-	if err == nil {
-		err = errors.Wrapf(entities.ErrAlreadyExists, "user name %s already exists",
-			command.user.Username)
-		slog.Error("user name %s already exists", "error", err.Error())
-		span.SetError(err)
-		return "", err
-	}
-
 	userID, err := command.generator.Generate(ctx)
 	if err != nil {
 		err := errors.Wrap(err, "generate failure")

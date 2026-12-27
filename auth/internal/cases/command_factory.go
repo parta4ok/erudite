@@ -131,7 +131,7 @@ func (cf *commandFactory) NewAddUserCommand(user *entities.User) entities.Comman
 }
 
 func (cf *commandFactory) NewDeleteUserCommand(userID string) entities.Command[struct{}] {
-	return command.NewDeleteUserCommand(cf.storage, userID)
+	return command.NewDeleteUserCommand(cf.storage, cf.rights, userID)
 }
 
 func (cf *commandFactory) NewUpdateUserCommand(

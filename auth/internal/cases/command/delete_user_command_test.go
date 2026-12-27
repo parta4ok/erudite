@@ -42,6 +42,15 @@ func TestDeleteUserCommand_Exec(t *testing.T) {
 			resErr:  entities.ErrNotFound,
 		},
 		{
+			name: "RemoveUser last admin",
+			stage: stage{
+				RemoveUserSettings: setRemoveUser,
+				RemoveUserErr:      entities.ErrInvalidState,
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidState,
+		},
+		{
 			name: "RemoveUser success",
 			stage: stage{
 				RemoveUserSettings: setRemoveUser,
@@ -56,7 +65,7 @@ func TestDeleteUserCommand_Exec(t *testing.T) {
 			if tc.stage.RemoveUserSettings != nil {
 				tc.stage.RemoveUserSettings(ctx, t, mockStorage, userID, tc.stage.RemoveUserErr)
 			}
-			cmd := command.NewDeleteUserCommand(mockStorage, userID)
+			cmd := command.NewDeleteUserCommand(mockStorage, rightsVocabulary, userID)
 			require.NotNil(t, cmd)
 
 			res, err := cmd.Exec(ctx)
@@ -74,5 +83,5 @@ func TestDeleteUserCommand_Exec(t *testing.T) {
 func setRemoveUser(ctx context.Context, t *testing.T, s *testdata.MockStorage, userID string, err error) {
 	t.Helper()
 
-	s.EXPECT().RemoveUser(ctx, userID).Return(err)
+	s.EXPECT().RemoveUser(ctx, userID, "admin").Return(err)
 }

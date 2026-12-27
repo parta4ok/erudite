@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 
@@ -242,6 +243,29 @@ func pgError(err error) error {
 	return errors.Wrapf(entities.ErrInternal, "%v", err)
 }
 
+// guardLastRightHolder отказывает, когда пользователь — единственный носитель права.
+func guardLastRightHolder(ctx context.Context, tx pgx.Tx, userID, right string) error {
+	var (
+		holder  bool
+		holders int64
+	)
+	err := tx.QueryRow(ctx, `SELECT rights @> ARRAY[$2]::text[],
+		(SELECT count(*) FROM auth.users WHERE rights @> ARRAY[$2]::text[])
+		FROM auth.users WHERE uid = $1`, userID, right).Scan(&holder, &holders)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errors.Wrapf(entities.ErrNotFound, "user with id='%s' not found", userID)
+	}
+	if err != nil {
+		return errors.Wrapf(entities.ErrInternal, "count right holders failure: %v", err)
+	}
+
+	if holder && holders == 1 {
+		return errors.Wrap(entities.ErrInvalidState, "user is the last holder of the right")
+	}
+
+	return nil
+}
+
 //nolint:funlen //use spaces for visual division of block code
 func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 	slog.Info("StoreUser started")
@@ -277,17 +301,34 @@ func (s *Storage) StoreUser(ctx context.Context, user *entities.User) error {
 	return nil
 }
 
-func (s *Storage) RemoveUser(ctx context.Context, userID string) error {
+func (s *Storage) RemoveUser(ctx context.Context, userID, protectedRight string) error {
 	slog.Info("Removing user started")
 	ctx, span, cancel := tracer.Start(ctx, "RemoveUserPostgresSpan")
 	defer cancel()
 
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		err = pgError(err)
+		slog.Error("begin transaction failure", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	if err := guardLastRightHolder(ctx, tx, userID, protectedRight); err != nil {
+		slog.Error("remove user failure", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+
 	query := `DELETE FROM auth.users WHERE uid = $1`
 	args := []interface{}{userID}
 
-	tag, err := s.db.Exec(ctx, query, args...)
+	tag, err := tx.Exec(ctx, query, args...)
 	if err != nil {
-		err = errors.Wrapf(entities.ErrInternal, "exec delete query failure: %v", err)
+		err = pgError(err)
 		slog.Error("exec delete query failure", "error", err.Error())
 		span.SetError(err)
 		return err
@@ -300,12 +341,20 @@ func (s *Storage) RemoveUser(ctx context.Context, userID string) error {
 		return err
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		err = pgError(err)
+		slog.Error("commit transaction failure", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+
 	slog.Info("Removing user finished")
 	return nil
 }
 
 //nolint:funlen //ok
-func (s *Storage) UpdateUser(ctx context.Context, user *entities.UserUpdate) error {
+func (s *Storage) UpdateUser(ctx context.Context, user *entities.UserUpdate,
+	protectedRight string) error {
 	slog.Info("User update started")
 	ctx, span, cancel := tracer.Start(ctx, "UpdateUserPostgresSpan")
 	defer cancel()
@@ -356,7 +405,28 @@ func (s *Storage) UpdateUser(ctx context.Context, user *entities.UserUpdate) err
 
 	args[6] = user.ID
 
-	tag, err := s.db.Exec(ctx, query, args...)
+	removesRight := user.Rights != nil && !slices.Contains(*user.Rights, protectedRight)
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		err = pgError(err)
+		slog.Error("begin transaction failure", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	if removesRight {
+		if err := guardLastRightHolder(ctx, tx, user.ID, protectedRight); err != nil {
+			slog.Error("update user failure with err", "error", err.Error())
+			span.SetError(err)
+			return err
+		}
+	}
+
+	tag, err := tx.Exec(ctx, query, args...)
 	if err != nil {
 		err = pgError(err)
 		slog.Error("update user failure with err", "error", err.Error())
@@ -367,6 +437,13 @@ func (s *Storage) UpdateUser(ctx context.Context, user *entities.UserUpdate) err
 	if tag.RowsAffected() == 0 {
 		err = errors.Wrap(entities.ErrNotFound, "user with requested id not found")
 		slog.Error("user with requested id not found", "error", err.Error())
+		span.SetError(err)
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		err = pgError(err)
+		slog.Error("commit transaction failure", "error", err.Error())
 		span.SetError(err)
 		return err
 	}

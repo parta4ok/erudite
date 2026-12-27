@@ -56,6 +56,15 @@ func TestUpdateUserCommand_Exec(t *testing.T) {
 			resErr:  ErrTest,
 		},
 		{
+			name: "update last admin",
+			fields: fields{
+				updateSettings: setUpdate,
+				updateErr:      entities.ErrInvalidState,
+			},
+			wantErr: true,
+			resErr:  entities.ErrInvalidState,
+		},
+		{
 			name: "changed pass and then update",
 			fields: fields{
 				password:          ptr(uuid.NewString()),
@@ -162,7 +171,7 @@ func setHashStage(ctx context.Context, t *testing.T, hasher *testdata.MockHasher
 func setUpdate(ctx context.Context, t *testing.T, storage *testdata.MockStorage, user *entities.UserUpdate, err error) {
 	t.Helper()
 
-	storage.EXPECT().UpdateUser(ctx, user).Return(err)
+	storage.EXPECT().UpdateUser(ctx, user, "admin").Return(err)
 }
 
 func ptr[T any](v T) *T {

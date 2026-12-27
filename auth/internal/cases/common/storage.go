@@ -12,8 +12,8 @@ type Storage interface {
 	GetUserByUsername(ctx context.Context, userName string) (*entities.User, error)
 	GetLinkedUsers(ctx context.Context, userID string) (*entities.LinkedUsers, error)
 	StoreUser(ctx context.Context, user *entities.User) error
-	UpdateUser(ctx context.Context, user *entities.UserUpdate) error
-	RemoveUser(ctx context.Context, userID string) error
+	UpdateUser(ctx context.Context, user *entities.UserUpdate, protectedRight string) error
+	RemoveUser(ctx context.Context, userID, protectedRight string) error
 	AddGroup(ctx context.Context, gid, title, mentorID string) error
 	GetMentorGroups(ctx context.Context, mentorID string) ([]*entities.Group, error)
 	GetGroupTitleByID(ctx context.Context, groupID string) (string, error)

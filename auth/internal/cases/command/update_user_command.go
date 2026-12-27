@@ -74,7 +74,7 @@ func (command *UpdateUserCommand) Exec(ctx context.Context) (string, error) {
 		*command.userUpdate.PasswordHash = hash
 	}
 
-	if err := command.storage.UpdateUser(ctx, command.userUpdate); err != nil {
+	if err := command.storage.UpdateUser(ctx, command.userUpdate, command.rights.Admin); err != nil {
 		err = errors.Wrap(err, "update user failure")
 		slog.Error("update user failure", "error", err.Error())
 		span.SetError(err)

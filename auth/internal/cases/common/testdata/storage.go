@@ -161,17 +161,17 @@ func (mr *MockStorageMockRecorder) GetUserByUsername(ctx, userName any) *gomock.
 }
 
 // RemoveUser mocks base method.
-func (m *MockStorage) RemoveUser(ctx context.Context, userID string) error {
+func (m *MockStorage) RemoveUser(ctx context.Context, userID, protectedRight string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RemoveUser", ctx, userID)
+	ret := m.ctrl.Call(m, "RemoveUser", ctx, userID, protectedRight)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // RemoveUser indicates an expected call of RemoveUser.
-func (mr *MockStorageMockRecorder) RemoveUser(ctx, userID any) *gomock.Call {
+func (mr *MockStorageMockRecorder) RemoveUser(ctx, userID, protectedRight any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveUser", reflect.TypeOf((*MockStorage)(nil).RemoveUser), ctx, userID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveUser", reflect.TypeOf((*MockStorage)(nil).RemoveUser), ctx, userID, protectedRight)
 }
 
 // StoreDynamicRegistrations mocks base method.
@@ -203,15 +203,15 @@ func (mr *MockStorageMockRecorder) StoreUser(ctx, user any) *gomock.Call {
 }
 
 // UpdateUser mocks base method.
-func (m *MockStorage) UpdateUser(ctx context.Context, user *entities.UserUpdate) error {
+func (m *MockStorage) UpdateUser(ctx context.Context, user *entities.UserUpdate, protectedRight string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateUser", ctx, user)
+	ret := m.ctrl.Call(m, "UpdateUser", ctx, user, protectedRight)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdateUser indicates an expected call of UpdateUser.
-func (mr *MockStorageMockRecorder) UpdateUser(ctx, user any) *gomock.Call {
+func (mr *MockStorageMockRecorder) UpdateUser(ctx, user, protectedRight any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUser", reflect.TypeOf((*MockStorage)(nil).UpdateUser), ctx, user)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUser", reflect.TypeOf((*MockStorage)(nil).UpdateUser), ctx, user, protectedRight)
 }

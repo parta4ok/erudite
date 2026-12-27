@@ -13,7 +13,7 @@
 ## 2. Проверка
 
 - [x] 2.1 `openspec validate merge-on-review --strict && openspec validate --all --strict` — зелёные
-- [ ] 2.2 Сценарии дельты сверены с файлами: «Merge по ревью без вопроса владельцу» → Protected branches и раздел «Конвейер» скилла; «Строгий перечень в вердикте» → роль `reviewer`; «Единое имя роли» → роль `orchestrator` и `handoffs.md`; «Await-merge» → таблица стадий скилла
+- [x] 2.2 Сценарии дельты сверены с файлами: «Merge по ревью без вопроса владельцу» → Protected branches и раздел «Конвейер» скилла; «Строгий перечень в вердикте» → роль `reviewer`; «Единое имя роли» → роль `orchestrator` и `handoffs.md`; «Await-merge» → таблица стадий скилла
 
 ## Workflow follow-up
 

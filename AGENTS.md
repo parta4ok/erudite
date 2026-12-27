@@ -122,7 +122,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 - NEVER commit to or push to `main` directly. Every change — code, configuration, documentation, OpenSpec artifacts, generated files, one-line fixes — goes through a branch and a PR. There is no "docs-only" or "harmless" carve-out.
 - Before any commit or push, verify the current branch (`git branch --show-current`). Chain git commands with `&&` so a failed step stops the sequence instead of continuing on the wrong branch.
-- The orchestrator merges a PR without asking the owner when two conditions hold: the reviewer's `approve` verdict posted on the PR, and a green required CI (Setup and Lint, Contracts, Build Services, L1 Tests, L2 Tests). The rule is the same for every PR — code, configuration, documents, contracts, OpenSpec artifacts, archives. `--admin` merges are forbidden. The orchestrator reports every merge to the owner afterwards.
+- The orchestrator merges a PR without asking the owner when two conditions hold: the reviewer's `approve` verdict posted on the PR, and a green required CI (Setup and Lint, Contracts, Build Services, L1 Tests, L2 Tests). The rule is the same for every PR — code, configuration, documents, contracts, OpenSpec artifacts, archives. `--admin` merges are forbidden. `approve` refers to the HEAD the reviewer saw: a commit after it means a re-check of the fix diff and a fresh verdict before the merge. The orchestrator reports every merge to the owner afterwards.
 
 ## Workflow: spec-driven
 

@@ -14,6 +14,11 @@ var (
 	_ entities.Command[string] = (*SignInCommand)(nil)
 )
 
+// dummyHash — валидный bcrypt-хэш фиксированной строки: холостое сравнение в
+// ветке неизвестного пользователя выравнивает время ответа с веткой неверного
+// пароля.
+const dummyHash = "$2a$10$Ej7vaCBGKRKWM4/sFVuDAuat8i3hH3lezSktY2DZjT78mSG3wkc12"
+
 type SignInCommand struct {
 	storage     common.Storage
 	jwtProvider common.JWTProvider
@@ -53,6 +58,7 @@ func (command *SignInCommand) Exec(ctx context.Context) (string, error) {
 		// Неизвестный пользователь неотличим от неверного пароля: ответ не раскрывает
 		// существование имени (design D1, пункт 7).
 		if errors.Is(err, entities.ErrNotFound) {
+			_, _ = command.hasher.IsHash(ctx, command.password, dummyHash)
 			err = errors.Wrap(entities.ErrInvalidPassword, "GetUserByUsername: unknown user")
 		} else {
 			err = errors.Wrap(err, "GetUserByUsername")

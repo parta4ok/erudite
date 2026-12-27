@@ -16,7 +16,7 @@
 
 - [ ] 4.1 `docker-compose.yml`: профиль `l2` задаёт `NOTIFICATIONHUB_NOTIFIERS_MODE=sink`; `notificationhub_app` в l2 не требует `TG_BOT_TOKEN`/`MAIL_PASSWORD`
 - [ ] 4.2 `test/l2`: персональные контакты (`nvmaslenko@…`, `164718531`) заменены на `@example.com` / фиктивные id; добавлены ассерты: событие отражено в логах notificationhub (sink), отчёт по `passed-topics` ставит задачу (202)
-- [ ] 4.3 CI `setup-environment`: секреты для l2 не обязательны (см. fast-track 4.1)
+- [ ] 4.3 CI `setup-environment`: секреты для l2 не обязательны (см. 4.1)
 
 ## 5. Проверка
 

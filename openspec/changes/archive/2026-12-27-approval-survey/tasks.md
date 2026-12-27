@@ -10,4 +10,4 @@
 ## 2. Проверка
 
 - [x] 2.1 `openspec validate approval-survey --strict` и `--all --strict` — зелёные
-- [ ] 2.2 PR слит по команде владельца; change заархивирован, дельта перенесена в основную спеку `agent-workflow`
+- [x] 2.2 PR слит по команде владельца; change заархивирован, дельта перенесена в основную спеку `agent-workflow`

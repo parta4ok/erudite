@@ -6,7 +6,7 @@
 
 - [ ] 1.1 `toolkit/pkg/config`: `Load(path, service) (*viper.Viper, error)` с `AutomaticEnv`, префиксом `<SERVICE>`, заменой `.` → `_`; хелпер `Decode(v, &struct, knownKeys)` возвращающий агрегат ошибок по ключам
 - [ ] 1.2 Типизированные структуры `auth.Config`, `question.Config`, `reporting.Config`, `notificationhub.Config` с `Validate()` и `knownKeys()`; секрет и DSN auth (`auth.jwt.secret`, `auth.storage.postgres.dsn`) — обязательные ключи, читаются из окружения (`AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN`), пустое значение — ошибка `Validate()` с именем ключа; старые `adapter/config.Config` с геттерами удалены; `BaseConfig` — интерфейс, реализуемый новыми структурами
-- [ ] 1.3 Схема ключей по D2 во всех `deployment/*.yaml` (`kvs.*` → `question.*`, адреса полного вида, `storage.postgres.dsn`, `tracing.enabled`); в `deployment/auth.yaml` `jwt.secret` и `storage.postgres.dsn` — заглушки, значения приходят из окружения; мёртвые ключи удалены; wiring без конкатенации портов
+- [ ] 1.3 Схема ключей по D2 во всех `deployment/*.yaml` (`kvs.*` → `question.*`, адреса полного вида, `storage.postgres.dsn`, `tracing.enabled`); в `deployment/auth.yaml` `jwt.secret` и `storage.postgres.dsn` — пустые заглушки, значения приходят из окружения; `auth_app` в `docker-compose.yml` получает `env_file: .env` (как `notificationhub_app`); в `.env.example` — `AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN` и переменные остальных сервисов; мёртвые ключи удалены; wiring без конкатенации портов
 
 ## 2. Проверка схемы
 
@@ -29,3 +29,4 @@
 - [ ] 5.1 `go build ./... && go test ./... && golangci-lint run` — зелёные
 - [ ] 5.2 Старт question без `question.http.public.addr` и с `time_to_respond: abc` — понятные ошибки; старт auth без секрета в окружении (`AUTH_JWT_SECRET`) — понятная ошибка; `QUESTION_SESSION_DAY_SESSION_LIMIT=3` переопределяет yaml
 - [ ] 5.3 L2 зелёный; заголовок `X-Request-Id` присутствует в ответах всех сервисов
+- [ ] 5.4 `git grep -l erudite_secret -- . ':!openspec'` — пусто (сценарий «Проверка репозитория»)

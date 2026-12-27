@@ -14,7 +14,7 @@ var (
 	_ entities.Command[string] = (*SignInCommand)(nil)
 )
 
-// dummyHash — валидный bcrypt-хэш: время отказа на неизвестное имя не отличается от неверного пароля (design D8).
+// dummyHash — валидный bcrypt-хэш: время отказа как у неверного пароля (design D8).
 const dummyHash = "$2a$10$Ej7vaCBGKRKWM4/sFVuDAuat8i3hH3lezSktY2DZjT78mSG3wkc12"
 
 type SignInCommand struct {

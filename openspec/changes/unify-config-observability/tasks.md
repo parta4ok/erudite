@@ -1,16 +1,16 @@
 # Tasks: unify-config-observability
 
-Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато. Зависит от `refactor-foundation`, `complete-authorization` (секреты через env).
+Статус отражают чекбоксы: `[ ]` — не начато, `[x]` — выполнено. На момент утверждения change всё не начато. Зависит от `refactor-foundation`.
 
 ## 1. Загрузчик конфигурации
 
 - [ ] 1.1 `toolkit/pkg/config`: `Load(path, service) (*viper.Viper, error)` с `AutomaticEnv`, префиксом `<SERVICE>`, заменой `.` → `_`; хелпер `Decode(v, &struct, knownKeys)` возвращающий агрегат ошибок по ключам
-- [ ] 1.2 Типизированные структуры `auth.Config`, `question.Config`, `reporting.Config`, `notificationhub.Config` с `Validate()` и `knownKeys()`; старые `adapter/config.Config` с геттерами удалены; `BaseConfig` — интерфейс, реализуемый новыми структурами
-- [ ] 1.3 Схема ключей по D2 во всех `deployment/*.yaml` (`kvs.*` → `question.*`, адреса полного вида, `storage.postgres.dsn`, `tracing.enabled`); мёртвые ключи удалены; wiring без конкатенации портов
+- [ ] 1.2 Типизированные структуры `auth.Config`, `question.Config`, `reporting.Config`, `notificationhub.Config` с `Validate()` и `knownKeys()`; секрет и DSN auth (`auth.jwt.secret`, `auth.storage.postgres.dsn`) — обязательные ключи, читаются из окружения (`AUTH_JWT_SECRET`, `AUTH_STORAGE_POSTGRES_DSN`), пустое значение — ошибка `Validate()` с именем ключа; старые `adapter/config.Config` с геттерами удалены; `BaseConfig` — интерфейс, реализуемый новыми структурами
+- [ ] 1.3 Схема ключей по D2 во всех `deployment/*.yaml` (`kvs.*` → `question.*`, адреса полного вида, `storage.postgres.dsn`, `tracing.enabled`); в `deployment/auth.yaml` `jwt.secret` и `storage.postgres.dsn` — заглушки, значения приходят из окружения; мёртвые ключи удалены; wiring без конкатенации портов
 
 ## 2. Проверка схемы
 
-- [ ] 2.1 `deployment/config_test.go`: для каждого yaml — `Load`/`Decode`/`Validate`, неизвестные ключи — ошибка с именем; тест идёт в unit-прогоне CI (без тегов)
+- [ ] 2.1 `deployment/config_test.go`: для каждого yaml — `Load`/`Decode`/`Validate`, неизвестные ключи — ошибка с именем; тест подставляет заглушки секрета и DSN через `t.Setenv`; тест идёт в unit-прогоне CI (без тегов)
 
 ## 3. Request-id
 
@@ -27,5 +27,5 @@
 ## 5. Проверка
 
 - [ ] 5.1 `go build ./... && go test ./... && golangci-lint run` — зелёные
-- [ ] 5.2 Старт question без `question.http.public.addr` и с `time_to_respond: abc` — понятные ошибки; `QUESTION_SESSION_DAY_SESSION_LIMIT=3` переопределяет yaml
+- [ ] 5.2 Старт question без `question.http.public.addr` и с `time_to_respond: abc` — понятные ошибки; старт auth без секрета в окружении (`AUTH_JWT_SECRET`) — понятная ошибка; `QUESTION_SESSION_DAY_SESSION_LIMIT=3` переопределяет yaml
 - [ ] 5.3 L2 зелёный; заголовок `X-Request-Id` присутствует в ответах всех сервисов
